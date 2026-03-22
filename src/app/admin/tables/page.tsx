@@ -31,6 +31,7 @@ export default function TablesView() {
     sortOrder: "asc",
   });
 
+  console.log(data);
   /* Transform API → UI tables    */
   const tables = useMemo(() => {
     if (!data?.data) return [];

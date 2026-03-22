@@ -20,11 +20,12 @@ import { useKhaltiPayment } from "./useKhaltiPayment";
 export const usePlaceOrder = () => {
   const queryClient = useQueryClient();
 
-  const { mutate: initiatePayment, isPending } = useKhaltiPayment();
+  // const { mutate: initiatePayment, isPending } = useKhaltiPayment();
+  const payWithKhalti = useKhaltiPayment();
 
   return useMutation<PlaceOrderResponse, Error, PlaceOrderRequest>({
     mutationFn: ordersApis.placeOrder,
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       // Show success toast
       toast.success(data.message || "Order placed successfully!", {
         description: `Order #${data.order?.orderNumber}`,
@@ -47,7 +48,7 @@ export const usePlaceOrder = () => {
 
       // initiate Khalti payment
       if (data.paymentInfo?.requiresPayment) {
-        initiatePayment(orderId);
+        await payWithKhalti.mutateAsync(orderId);
       }
 
       // Invalidate cart queries to clear cache

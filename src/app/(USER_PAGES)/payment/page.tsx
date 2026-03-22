@@ -2,12 +2,13 @@
 
 import { KhaltiPaymentButton } from "@/components/buttons/KhaltiPaymentButton";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export default function PaymentPage() {
   const searchParams = useSearchParams();
-  const orderId = searchParams.get("orderId") || "cmmolg96h0011x0v450rjg0x9";
+  const [orderId, setOrderId] = useState("");
 
   const apiRoutes = [
     "/api/stats/customers/acquisition",
@@ -54,6 +55,7 @@ export default function PaymentPage() {
         <div className="mb-6">
           <p className="text-sm text-gray-600">Order ID:</p>
           <p className="font-mono text-sm bg-gray-100 p-2 rounded">{orderId}</p>
+          <Input onChange={(e) => setOrderId(e.target.value)} />
         </div>
 
         <KhaltiPaymentButton orderId={orderId} />

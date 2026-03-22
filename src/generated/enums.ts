@@ -97,3 +97,13 @@ export const NotificationType = {
 } as const
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType]
+
+
+export const TableStatus = {
+  AVAILABLE: 'AVAILABLE',
+  OCCUPIED: 'OCCUPIED',
+  RESERVED: 'RESERVED',
+  OUT_OF_SERVICE: 'OUT_OF_SERVICE'
+} as const
+
+export type TableStatus = (typeof TableStatus)[keyof typeof TableStatus]

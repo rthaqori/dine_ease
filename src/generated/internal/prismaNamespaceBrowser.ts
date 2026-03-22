@@ -52,6 +52,7 @@ export const AnyNull = runtime.AnyNull
 
 export const ModelName = {
   User: 'User',
+  LoyaltyTransaction: 'LoyaltyTransaction',
   Account: 'Account',
   Address: 'Address',
   MenuItem: 'MenuItem',
@@ -97,6 +98,19 @@ export const UserScalarFieldEnum = {
 } as const
 
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
+
+
+export const LoyaltyTransactionScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  points: 'points',
+  type: 'type',
+  orderId: 'orderId',
+  description: 'description',
+  createdAt: 'createdAt'
+} as const
+
+export type LoyaltyTransactionScalarFieldEnum = (typeof LoyaltyTransactionScalarFieldEnum)[keyof typeof LoyaltyTransactionScalarFieldEnum]
 
 
 export const AccountScalarFieldEnum = {
@@ -263,6 +277,7 @@ export const TableScalarFieldEnum = {
   tableNumber: 'tableNumber',
   capacity: 'capacity',
   isAvailable: 'isAvailable',
+  status: 'status',
   location: 'location',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

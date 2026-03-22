@@ -91,12 +91,25 @@ model User {
 
   notifications Notification[]
 
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  staffShifts StaffShift[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  staffShifts         StaffShift[]
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([email])
   @@index([phone])
+}
+
+model LoyaltyTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  points      Int
+  type        String // "EARNED" or "REDEEMED"
+  orderId     String? // Optional: link to order
+  order       Order?   @relation(fields: [orderId], references: [id])
+  description String?
+  createdAt   DateTime @default(now())
 }
 
 model Account {
@@ -223,9 +236,10 @@ model Order {
   cancelledAt        DateTime?
   cancellationReason String?
 
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  notifications Notification[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  notifications       Notification[]
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([userId])
   @@index([status])
@@ -304,19 +318,19 @@ model Reservation {
   @@index([status])
 }
 
-// enum TableStatus {
-//   AVAILABLE
-//   OCCUPIED
-//   RESERVED
-//   OUT_OF_SERVICE
-// }
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OUT_OF_SERVICE
+}
 
 model Table {
-  id          String  @id @default(cuid())
-  tableNumber Int     @unique
+  id          String      @id @default(cuid())
+  tableNumber Int         @unique
   capacity    Int
-  isAvailable Boolean @default(true)
-  // status      TableStatus @default(AVAILABLE)
+  isAvailable Boolean     @default(true)
+  status      TableStatus @default(AVAILABLE)
   location    String? // e.g., "Window", "Patio", "Main Hall"
 
   reservations Reservation[]

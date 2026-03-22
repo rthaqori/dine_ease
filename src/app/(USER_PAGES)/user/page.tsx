@@ -7,7 +7,7 @@ import { getUser } from "@/data/user";
 export default async function Home() {
   const user = await getCurrentUser({ withFullUser: true });
   const cookieUser = await getUser();
-  console.log("cookieUser", cookieUser, user);
+  console.log("cookieUser", cookieUser);
 
   return (
     <div className="h-svh w-svw flex items-center  justify-center flex-col gap-2">
