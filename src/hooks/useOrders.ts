@@ -34,6 +34,16 @@ export const usePlaceOrder = () => {
 
       console.log("order placed response", data);
 
+      // Invalidate cart queries to clear cache
+      queryClient.cancelQueries({ queryKey: ["cart"] });
+      queryClient.setQueryData(["cart"], null);
+
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      queryClient.invalidateQueries({ queryKey: ["summary"] });
+
+      // You can handle redirection here if needed
+      console.log("Order placed successfully:", data.order?.id);
+
       // Show next steps toast after a delay
       if (data.nextSteps && data.nextSteps.length > 0) {
         setTimeout(() => {
@@ -50,13 +60,6 @@ export const usePlaceOrder = () => {
       if (data.paymentInfo?.requiresPayment) {
         await payWithKhalti.mutateAsync(orderId);
       }
-
-      // Invalidate cart queries to clear cache
-      queryClient.cancelQueries({ queryKey: ["cart"] });
-      queryClient.setQueryData(["cart"], null);
-
-      // You can handle redirection here if needed
-      console.log("Order placed successfully:", data.order?.id);
     },
     onError: (error) => {
       // Show error toast
@@ -181,8 +184,11 @@ export const useUpdateOrderStatus = () => {
     },
 
     onSuccess: (data) => {
-      toast.success(data.message || "Status updated successfully");
+      // toast.success(data.message || "Status updated successfully");
       console.log("Order status updated:", data.message);
+      queryClient.invalidateQueries({
+        queryKey: ["userOrders"],
+      });
     },
   });
 };
