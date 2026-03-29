@@ -268,36 +268,38 @@ export default async function ProfilePage() {
             </div>
 
             {/* Loyalty Points Card */}
-            <div className="mb-8 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl border border-amber-100 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Award className="w-5 h-5 text-amber-600" />
-                  <h2 className="text-lg font-semibold text-gray-900">
-                    Loyalty Points
-                  </h2>
+            <Link href="/user/loyality">
+              <div className="mb-8 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl border border-amber-100 p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <Award className="w-5 h-5 text-amber-600" />
+                    <h2 className="text-lg font-semibold text-gray-900">
+                      Loyalty Points
+                    </h2>
+                  </div>
+                  <span className="text-2xl font-bold text-amber-600">
+                    {user.loyalityPoints || 0}
+                  </span>
                 </div>
-                <span className="text-2xl font-bold text-amber-600">
-                  {user.loyalityPoints || 0}
-                </span>
-              </div>
-              <p className="text-sm text-gray-600">
-                Earn points with every order and redeem them for exclusive
-                rewards!
-              </p>
-              <div className="mt-3">
-                <div className="w-full bg-amber-200 rounded-full h-2">
-                  <div
-                    className="bg-amber-500 rounded-full h-2 transition-all duration-500"
-                    style={{
-                      width: `${Math.min(((user.loyalityPoints || 0) / 1000) * 100, 100)}%`,
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  {1000 - (user.loyalityPoints || 0)} points until next reward
+                <p className="text-sm text-gray-600">
+                  Earn points with every order and redeem them for exclusive
+                  rewards!
                 </p>
+                <div className="mt-3">
+                  <div className="w-full bg-amber-200 rounded-full h-2">
+                    <div
+                      className="bg-amber-500 rounded-full h-2 transition-all duration-500"
+                      style={{
+                        width: `${Math.min(((user.loyalityPoints || 0) / 1000) * 100, 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {1000 - (user.loyalityPoints || 0)} points until next reward
+                  </p>
+                </div>
               </div>
-            </div>
+            </Link>
 
             {/* Quick Actions */}
             <div>

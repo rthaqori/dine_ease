@@ -206,7 +206,7 @@ export type LoyaltyTransactionGroupByOutputType = {
   _max: LoyaltyTransactionMaxAggregateOutputType | null
 }
 
-type GetLoyaltyTransactionGroupByPayload<T extends LoyaltyTransactionGroupByArgs> = Prisma.PrismaPromise<
+export type GetLoyaltyTransactionGroupByPayload<T extends LoyaltyTransactionGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<LoyaltyTransactionGroupByOutputType, T['by']> &
       {
@@ -1368,6 +1368,11 @@ export type LoyaltyTransactionFindManyArgs<ExtArgs extends runtime.Types.Extensi
    * Skip the first `n` LoyaltyTransactions.
    */
   skip?: number
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+   * 
+   * Filter by unique combinations of LoyaltyTransactions.
+   */
   distinct?: Prisma.LoyaltyTransactionScalarFieldEnum | Prisma.LoyaltyTransactionScalarFieldEnum[]
 }
 
