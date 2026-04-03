@@ -1,3 +1,5 @@
+"Use client";
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DashboardOverview,

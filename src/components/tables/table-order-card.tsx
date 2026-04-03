@@ -97,14 +97,7 @@ export function TableOrderCard({
       )}
     >
       {/* Table Header */}
-      <div
-        className={cn(
-          "p-4",
-          hasActiveOrders
-            ? "bg-gradient-to-r from-amber-50 to-orange-50"
-            : "bg-white",
-        )}
-      >
+      <div className={cn("p-4", hasActiveOrders ? "" : "bg-white")}>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center">

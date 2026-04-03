@@ -51,16 +51,10 @@ export function DashboardOverview() {
         <CustomerInsights />
       </div>
 
-      {/* Staff and Inventory Section */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <StaffOverview />
-        <InventoryStatus />
-      </div>
-
       {/* Tables and Payments Section */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <PaymentAnalytics />
-      </div>
+      {/* <div className="grid gap-4 md:grid-cols-2"> */}
+      <PaymentAnalytics />
+      {/* </div> */}
     </div>
   );
 }

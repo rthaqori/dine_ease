@@ -26,7 +26,7 @@ export const PlaceOrderButton = ({
       className={`w-full py-4 px-6 h-12 rounded-xl text-md transition-all ${
         isPending || isSuccess
           ? "bg-gray-300 cursor-not-allowed"
-          : "bg-blue-600 hover:bg-blue-700 text-white shadow-lg hover:shadow-xl active:scale-[0.99]"
+          : "w-full bg-amber-500 hover:bg-amber-600 text-white py-6 rounded-xl transition-all duration-200 shadow-sm hover:shadow-md"
       } ${className}`}
     >
       {isPending ? (

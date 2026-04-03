@@ -1,4 +1,3 @@
-// app/dashboard/page.tsx
 import { Suspense } from "react";
 import { Metadata } from "next";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
