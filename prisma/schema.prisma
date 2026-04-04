@@ -64,30 +64,31 @@ enum PreparationStation {
 }
 
 enum NotificationType {
-ORDER_PLACED
-ORDER_CONFIRMED
-ORDER_PREPARING
-ORDER_READY
-ORDER_SERVED
-ORDER_COMPLETED
-ORDER_CANCELLED
-PAYMENT_RECEIVED
-PAYMENT_FAILED
-RESERVATION_CONFIRMED
-RESERVATION_CANCELLED
-LOYALTY_POINTS_EARNED
-LOYALTY_POINTS_REDEEMED
-GENERAL_ANNOUNCEMENT
+  ORDER_PLACED
+  ORDER_CONFIRMED
+  ORDER_PREPARING
+  ORDER_READY
+  ORDER_SERVED
+  ORDER_COMPLETED
+  ORDER_CANCELLED
+  PAYMENT_RECEIVED
+  PAYMENT_FAILED
+  RESERVATION_CONFIRMED
+  RESERVATION_CANCELLED
+  LOYALTY_POINTS_EARNED
+  LOYALTY_POINTS_REDEEMED
+  GENERAL_ANNOUNCEMENT
 }
 
 model User {
-  id        String    @id @default(cuid())
-  name      String
-  email     String    @unique
-  phone     String?   @unique
-  password  String?
-  role      UserRole  @default(USER)
-  addresses Address[]
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  phone         String?   @unique
+  password      String?
+  emailVerified DateTime?
+  role          UserRole  @default(USER)
+  addresses     Address[]
 
   loyalityPoints Int @default(0)
 
