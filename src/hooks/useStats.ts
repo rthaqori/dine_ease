@@ -20,10 +20,7 @@ import {
   TopItemsParams,
 } from "@/types/stats";
 
-/* =========================
-   Query Keys
-========================= */
-
+//   Query Keys
 export const statsKeys = {
   all: ["stats"] as const,
 
@@ -63,10 +60,7 @@ export const statsKeys = {
   realtimeCurrent: () => [...statsKeys.all, "realtime-current"] as const,
 };
 
-/* =========================
-   Dashboard
-========================= */
-
+//   Dashboard
 export const useDashboardOverview = () =>
   useQuery({
     queryKey: statsKeys.dashboardOverview(),
@@ -78,10 +72,7 @@ export const useDashboardOverview = () =>
     refetchInterval: 30000,
   });
 
-/* =========================
-   Revenue
-========================= */
-
+//   Revenue
 export const useDailyRevenue = (params?: DateRangeParams) => {
   const query = new URLSearchParams();
   if (params?.startDate) query.set("startDate", params.startDate);
@@ -125,10 +116,7 @@ export const useHourlyRevenue = (date?: string) => {
   });
 };
 
-/* =========================
-   Orders
-========================= */
-
+//   Orders
 export const useOrderStatusDistribution = () =>
   useQuery({
     queryKey: statsKeys.ordersStatus(),
@@ -165,10 +153,7 @@ export const useOrdersTimeline = (period?: string) => {
   });
 };
 
-/* =========================
-   Menu
-========================= */
-
+//   Menu
 export const useTopSellingItems = (params?: TopItemsParams) => {
   const query = new URLSearchParams();
   if (params?.limit) query.set("limit", params.limit.toString());
@@ -197,10 +182,7 @@ export const useCategoryPerformance = () =>
     },
   });
 
-/* =========================
-   Customers
-========================= */
-
+//   Customers
 export const useCustomerAcquisition = (period?: string) => {
   const query = new URLSearchParams();
   if (period) query.set("period", period);
@@ -216,10 +198,7 @@ export const useCustomerAcquisition = (period?: string) => {
   });
 };
 
-/* =========================
-   Payments
-========================= */
-
+//   Payments
 export const usePaymentMethodDistribution = () =>
   useQuery({
     queryKey: statsKeys.paymentsMethod(),
@@ -232,10 +211,7 @@ export const usePaymentMethodDistribution = () =>
     },
   });
 
-/* =========================
-   Staff
-========================= */
-
+//   Staff
 export const useStaffPerformance = () =>
   useQuery({
     queryKey: statsKeys.staffPerformance(),
@@ -247,10 +223,7 @@ export const useStaffPerformance = () =>
     },
   });
 
-/* =========================
-   Inventory
-========================= */
-
+//   Inventory
 export const useStockLevels = () =>
   useQuery({
     queryKey: statsKeys.inventoryStock(),
@@ -263,10 +236,7 @@ export const useStockLevels = () =>
     refetchInterval: 60000,
   });
 
-/* =========================
-   Realtime
-========================= */
-
+//   Realtime
 export const useRealtimeStats = () =>
   useQuery({
     queryKey: statsKeys.realtimeCurrent(),
@@ -278,10 +248,7 @@ export const useRealtimeStats = () =>
     refetchInterval: 5000,
   });
 
-/* =========================
-   Prefetch Utilities
-========================= */
-
+//   Prefetch Utilities
 export const usePrefetchStats = () => {
   const queryClient = useQueryClient();
 

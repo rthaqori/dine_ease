@@ -9,9 +9,8 @@ import { RealtimeMonitor } from "./RealtimeMonitor";
 import { OrderAnalytics } from "./OrderAnalytics";
 import { MenuPerformance } from "./MenuPerformance";
 import { CustomerInsights } from "./CustomerInsights";
-import { StaffOverview } from "./StaffOverview";
-import { InventoryStatus } from "./InventoryStatus";
 import { PaymentAnalytics } from "./PaymentAnalytics";
+import { LoyaltyLeaderboard } from "./LoyaltyLeaderboard";
 
 export function DashboardOverview() {
   const { data: overview, isLoading, error } = useDashboardOverview();
@@ -55,6 +54,8 @@ export function DashboardOverview() {
       {/* <div className="grid gap-4 md:grid-cols-2"> */}
       <PaymentAnalytics />
       {/* </div> */}
+
+      <LoyaltyLeaderboard />
     </div>
   );
 }
