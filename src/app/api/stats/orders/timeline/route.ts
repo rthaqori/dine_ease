@@ -1,4 +1,3 @@
-// app/api/stats/orders/timeline/route.ts
 import db from "@/lib/db";
 import { NextResponse } from "next/server";
 

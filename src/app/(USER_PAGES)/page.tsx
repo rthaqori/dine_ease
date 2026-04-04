@@ -268,10 +268,7 @@ export default function App() {
 
         <div className="absolute min-h-svh right-3 top-3 h-full">
           {hasItems && itemCount > 0 && (
-            <Link
-              href="/cart"
-              className="sticky top-3 relative ml-3 z-50 left-3"
-            >
+            <Link href="/cart" className="sticky top-6 ml-3 z-50 left-3">
               <Button
                 aria-label="Go back to categories"
                 className="relative bg-white/40 hover:bg-white backdrop-blur-sm  rounded-full h-10 w-10 shadow-lg transition-all duration-200"
@@ -284,10 +281,7 @@ export default function App() {
             </Link>
           )}
 
-          <Link
-            href="/user"
-            className="sticky top-3 relative ml-3 z-50 right-3"
-          >
+          <Link href="/user" className="sticky top-6 ml-2 z-50 right-3">
             <Button
               aria-label="Go back to categories"
               className="relative bg-white/40 hover:bg-white backdrop-blur-sm  rounded-full h-10 w-10 shadow-lg transition-all duration-200"

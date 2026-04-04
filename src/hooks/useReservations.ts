@@ -1,4 +1,3 @@
-// hooks/useReservations.ts
 import {
   useQuery,
   useMutation,

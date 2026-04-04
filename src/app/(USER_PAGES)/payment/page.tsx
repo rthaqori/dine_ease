@@ -1,6 +1,7 @@
 "use client";
 
 import { KhaltiPaymentButton } from "@/components/buttons/KhaltiPaymentButton";
+import EsewaCheckoutForm from "@/components/esewaCheckoutForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSearchParams } from "next/navigation";
@@ -59,6 +60,8 @@ export default function PaymentPage() {
         </div>
 
         <KhaltiPaymentButton orderId={orderId} />
+
+        <EsewaCheckoutForm totalPrice={10999} orderData={"some data" as any} />
       </div>
       <Button onClick={() => fetchAllStats()}>Fetch Data</Button>
     </div>

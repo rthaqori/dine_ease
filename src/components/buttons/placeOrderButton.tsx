@@ -39,6 +39,8 @@ export const PlaceOrderButton = ({
           <Check className="h-5 w-5 mr-2" />
           Order Placed!
         </span>
+      ) : orderData?.paymentMethod === "KHALTI" ? (
+        "Pay via Khalti"
       ) : (
         "Place Order"
       )}

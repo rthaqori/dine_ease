@@ -1,4 +1,3 @@
-// lib/reservation-helpers.ts
 import db from "@/lib/db";
 
 export async function getAvailableTables(dateTime: Date, partySize: number) {

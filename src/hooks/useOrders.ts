@@ -1,4 +1,3 @@
-// hooks/usePlaceOrder.ts
 import { ordersApis } from "@/lib/api/orders";
 import {
   OrderFilters,
@@ -57,7 +56,10 @@ export const usePlaceOrder = () => {
       const orderId = data.order?.id as string;
 
       // initiate Khalti payment
-      if (data.paymentInfo?.requiresPayment) {
+      if (
+        data.paymentInfo?.requiresPayment &&
+        data.paymentInfo.paymentMethod === "KHALTI"
+      ) {
         await payWithKhalti.mutateAsync(orderId);
       }
     },

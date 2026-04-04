@@ -238,7 +238,7 @@ export async function PUT(
       await db.notification.create({
         data: {
           userId: existingReservation.userId,
-          type: "GENERAL",
+          type: "GENERAL_ANNOUNCEMENT",
           title: "Reservation Updated",
           message: `Your reservation has been updated. ${partySize ? `New party size: ${partySize} people. ` : ""}${reservationDate ? `New date: ${new Date(reservationDate).toLocaleString()}` : ""}`,
           isRead: false,
@@ -321,7 +321,7 @@ export async function DELETE(
     await db.notification.create({
       data: {
         userId: existingReservation.userId,
-        type: "GENERAL",
+        type: "GENERAL_ANNOUNCEMENT",
         title: "Reservation Cancelled",
         message: `Your reservation for ${existingReservation.partySize} people on ${existingReservation.reservationDate.toLocaleString()} has been cancelled.`,
         isRead: false,

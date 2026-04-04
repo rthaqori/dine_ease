@@ -1,4 +1,3 @@
-// app/admin/tables/components/table-list-view.tsx
 "use client";
 
 import { Table } from "@/types/tables";

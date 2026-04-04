@@ -1,4 +1,3 @@
-// app/api/tables/[id]/status/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getUser } from "@/data/user";
@@ -57,7 +56,7 @@ export async function PATCH(
     await db.notification.create({
       data: {
         userId: user.id,
-        type: "GENERAL",
+        type: "GENERAL_ANNOUNCEMENT",
         title: "Table Status Updated",
         message: `Table ${table.tableNumber} status changed to ${status}`,
       },

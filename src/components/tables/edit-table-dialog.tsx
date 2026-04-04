@@ -1,4 +1,3 @@
-// app/admin/tables/components/edit-table-dialog.tsx
 "use client";
 
 import { useState, useEffect } from "react";

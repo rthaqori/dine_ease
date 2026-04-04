@@ -1,4 +1,3 @@
-// components/LoyaltyPointsCard.tsx
 "use client";
 
 import { useLoyaltyPoints } from "@/hooks/useLoyaltyPoints";

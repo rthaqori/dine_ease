@@ -1,4 +1,3 @@
-// types/address.ts
 export interface CreateAddressRequest {
   name: string;
   phone: string;

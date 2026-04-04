@@ -11,29 +11,6 @@ import {
 } from "@/types/reservations";
 
 export const reservationApis = {
-  // Fetch all reservations (admin/staff only)
-  // async getReservations(
-  //   filters?: ReservationFilters,
-  // ): Promise<ReservationListResponse> {
-  //   const params = new URLSearchParams();
-  //   if (filters?.status) params.append("status", filters.status);
-  //   if (filters?.startDate) params.append("startDate", filters.startDate);
-  //   if (filters?.endDate) params.append("endDate", filters.endDate);
-  //   if (filters?.userId) params.append("userId", filters.userId);
-
-  //   const queryString = params.toString();
-  //   const url = `/api/reservations${queryString ? `?${queryString}` : ""}`;
-
-  //   const response = await fetch(url, {
-  //     credentials: "include",
-  //   });
-
-  //   if (!response.ok) {
-  //     throw new Error("Failed to fetch reservations");
-  //   }
-
-  //   return response.json();
-  // },
   // Fetch all reservations with filters and pagination
   async getReservations(
     filters?: ReservationFilters,

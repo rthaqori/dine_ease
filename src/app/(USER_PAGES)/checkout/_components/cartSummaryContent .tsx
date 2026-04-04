@@ -30,6 +30,7 @@ import { OrderType } from "@/types/enums";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import EsewaCheckoutForm from "@/components/esewaCheckoutForm";
 
 export default function CartSummaryContent() {
   const router = useRouter();
@@ -450,9 +451,16 @@ export default function CartSummaryContent() {
 
                   {/* Action Buttons */}
                   <div className="space-y-3">
-                    <PlaceOrderButton
-                      orderData={toPlaceOrderRequest(orderData)}
-                    />
+                    {orderData.paymentMethod === "ESEWA" ? (
+                      <EsewaCheckoutForm
+                        orderData={orderData as PlaceOrderRequest}
+                        totalPrice={summary.totalAmount}
+                      />
+                    ) : (
+                      <PlaceOrderButton
+                        orderData={toPlaceOrderRequest(orderData)}
+                      />
+                    )}
                     <Link href="/cart">
                       <Button
                         variant="outline"

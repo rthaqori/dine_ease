@@ -1,4 +1,3 @@
-// hooks/useLoyaltyPoints.ts
 import { useQuery } from "@tanstack/react-query";
 
 interface LoyaltyTransaction {

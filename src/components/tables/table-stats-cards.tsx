@@ -1,4 +1,3 @@
-// app/admin/tables/components/table-stats-cards.tsx
 "use client";
 
 import { TableStats } from "@/types/tables";

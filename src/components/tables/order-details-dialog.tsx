@@ -1,4 +1,3 @@
-// app/staff/tables/components/order-details-dialog.tsx
 "use client";
 
 import {

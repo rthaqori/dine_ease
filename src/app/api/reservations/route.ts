@@ -1,4 +1,3 @@
-// app/api/reservations/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getUser } from "@/data/user";
@@ -6,70 +5,6 @@ import {
   checkTablesAvailability,
   getAvailableTables,
 } from "@/lib/reservation-helpers";
-
-// export async function GET(request: NextRequest) {
-//   try {
-//     const user = await getUser();
-//     const searchParams = request.nextUrl.searchParams;
-
-//     const status = searchParams.get("status");
-//     const startDate = searchParams.get("startDate");
-//     const endDate = searchParams.get("endDate");
-//     const userId = searchParams.get("userId");
-
-//     // Build where clause
-//     let where: any = {};
-
-//     // If not admin, only show user's own reservations
-//     if (user?.role !== "ADMIN" && user?.role !== "MANAGER") {
-//       where.userId = user?.id;
-//     } else if (userId) {
-//       where.userId = userId;
-//     }
-
-//     if (status) where.status = status;
-
-//     if (startDate || endDate) {
-//       where.reservationDate = {};
-//       if (startDate) where.reservationDate.gte = new Date(startDate);
-//       if (endDate) where.reservationDate.lte = new Date(endDate);
-//     }
-
-//     const reservations = await db.reservation.findMany({
-//       where,
-//       include: {
-//         user: {
-//           select: {
-//             id: true,
-//             name: true,
-//             email: true,
-//             phone: true,
-//           },
-//         },
-//         tables: true,
-//       },
-//       orderBy: {
-//         reservationDate: "desc",
-//       },
-//     });
-
-//     return NextResponse.json({
-//       success: true,
-//       data: reservations,
-//       message: "Reservations fetched successfully",
-//     });
-//   } catch (error) {
-//     console.error("GET /api/reservations error:", error);
-//     return NextResponse.json(
-//       {
-//         success: false,
-//         message: "Failed to fetch reservations",
-//         error: error instanceof Error ? error.message : "Unknown error",
-//       },
-//       { status: 500 },
-//     );
-//   }
-// }
 
 export async function GET(request: NextRequest) {
   try {
@@ -324,7 +259,7 @@ export async function POST(request: NextRequest) {
     await db.notification.create({
       data: {
         userId: user.id,
-        type: "GENERAL",
+        type: "GENERAL_ANNOUNCEMENT",
         title: "Reservation Confirmed",
         message: `Your reservation for ${partySize} people on ${reservationDateTime.toLocaleString()} has been confirmed.`,
         isRead: false,

@@ -1,4 +1,3 @@
-// app/staff/tables/components/table-order-card.tsx
 "use client";
 
 import { TableWithOrders } from "@/types/tables";

@@ -1,6 +1,5 @@
 import { OrderStatus, OrderType, PaymentMethod } from "./enums";
 
-// types/order.ts
 export interface PlaceOrderRequest {
   orderType?: OrderType;
   tableNumber?: number;

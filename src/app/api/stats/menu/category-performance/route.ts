@@ -1,4 +1,3 @@
-// app/api/stats/menu/category-performance/route.ts
 import db from "@/lib/db";
 import { NextResponse } from "next/server";
 import { ItemCategory } from "@/generated/enums";

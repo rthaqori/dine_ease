@@ -33,7 +33,9 @@ export const CheckoutForm = () => {
   >("DINE_IN");
   const [tableNumber, setTableNumber] = useState("");
   const [specialInstruction, setSpecialInstruction] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"COD" | "KHALTI">("COD");
+  const [paymentMethod, setPaymentMethod] = useState<
+    "COD" | "KHALTI" | "ESEWA"
+  >("COD");
   const [deliveryAddressId, setDeliveryAddressId] = useState<string>("");
 
   const subtotal = getCartTotal();
@@ -99,6 +101,12 @@ export const CheckoutForm = () => {
     {
       value: "KHALTI",
       label: "Khalti",
+      icon: CreditCard,
+      description: "Pay via Khalti wallet",
+    },
+    {
+      value: "ESEWA",
+      label: "eSewa",
       icon: CreditCard,
       description: "Pay via Khalti wallet",
     },
@@ -206,7 +214,7 @@ export const CheckoutForm = () => {
         <label className="block text-sm font-medium text-gray-700 mb-2">
           Payment Method
         </label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {paymentOptions.map((method) => (
             <button
               key={method.value}

@@ -1,6 +1,5 @@
-// export type TableStatus = "available" | "occupied" | "reserved";
+export type TableStatus = "available" | "occupied" | "reserved";
 
-// types/table.ts
 export interface Table {
   id: string;
   tableNumber: number;

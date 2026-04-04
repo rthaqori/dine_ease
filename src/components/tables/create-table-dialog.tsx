@@ -1,4 +1,3 @@
-// app/admin/tables/components/create-table-dialog.tsx
 "use client";
 
 import { useState } from "react";
