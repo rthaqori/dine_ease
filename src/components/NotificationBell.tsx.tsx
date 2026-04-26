@@ -59,14 +59,18 @@ export function NotificationBell() {
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <button className="relative p-2 hover:bg-gray-100 rounded-full transition-colors">
-          <Bell className="w-5 h-5 text-gray-600" />
+        <Button
+          aria-label="Go back to categories"
+          className=" bg-white/40 hover:bg-white backdrop-blur-sm  rounded-full h-10 w-10 shadow-lg transition-all duration-200 sticky top-3 ml-3 z-50 left-3"
+        >
+          {" "}
+          <Bell className="w-5 h-5 text-gray-700" />
           {totalUnread > 0 && (
             <Badge className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 bg-red-500 text-white text-xs rounded-full">
               {totalUnread > 9 ? "9+" : totalUnread}
             </Badge>
           )}
-        </button>
+        </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-96 p-0">

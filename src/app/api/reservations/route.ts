@@ -5,6 +5,7 @@ import {
   checkTablesAvailability,
   getAvailableTables,
 } from "@/lib/reservation-helpers";
+import { EmailService } from "@/lib/email-service";
 
 export async function GET(request: NextRequest) {
   try {
@@ -138,6 +139,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const currentUser = await db.user.findUnique({ where: { id: user.id } });
+
+    if (!currentUser) {
+      return NextResponse.json(
+        { success: false, message: "User not found" },
+        { status: 401 },
+      );
+    }
+
     const body = await request.json();
     const { reservationDate, partySize, tableNumbers, specialRequests } = body;
 
@@ -265,6 +275,25 @@ export async function POST(request: NextRequest) {
         isRead: false,
       },
     });
+
+    // Send confirmation email
+    try {
+      await EmailService.sendReservationConfirmationEmail(
+        currentUser.email,
+        currentUser.name || "Valued Customer",
+        reservationDateTime,
+        partySize,
+        selectedTableNumbers,
+        specialRequests,
+      );
+      console.log("Reservation confirmation email sent to:", currentUser.email);
+    } catch (emailError) {
+      console.error(
+        "Failed to send reservation confirmation email:",
+        emailError,
+      );
+      // Don't fail the reservation if email fails
+    }
 
     return NextResponse.json({
       success: true,

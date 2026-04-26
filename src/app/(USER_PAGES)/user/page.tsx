@@ -8,7 +8,6 @@ import {
   Mail,
   Award,
   ShoppingBag,
-  Clock,
   Settings,
   LogOut,
   ChevronRight,
@@ -16,12 +15,19 @@ import {
   CreditCard,
   Package,
   Star,
+  MessageCircle,
 } from "lucide-react";
 import { format } from "date-fns";
 import { getCurrentUser } from "@/data/current-user";
+import { RefreshButton } from "@/components/refresh-button";
+import { Button } from "@/components/ui/button";
+import { IconFlagQuestion } from "@tabler/icons-react";
 
 export default async function ProfilePage() {
-  const user = await getCurrentUser({ withFullUser: true });
+  const user = await getCurrentUser({
+    withFullUser: true,
+    redirectIfNotFound: true,
+  });
 
   if (!user) {
     return (
@@ -37,12 +43,14 @@ export default async function ProfilePage() {
             <p className="text-gray-600 mb-6">
               We couldn't load your profile information. Please try again.
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-xl transition-colors"
+            <RefreshButton />
+            <Button
+              size="lg"
+              className="w-full mt-2 py-3 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-xl transition-colors"
+              asChild
             >
-              Refresh Page
-            </button>
+              <Link href="/login">Login</Link>
+            </Button>
           </div>
         </div>
       </div>
@@ -276,6 +284,42 @@ export default async function ProfilePage() {
                       </p>
                       <p className="text-xs text-gray-500">
                         Manage payment options
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-amber-500 transition-colors" />
+                </Link>
+
+                <Link
+                  href="/faq"
+                  className="flex items-center justify-between p-4 bg-white border border-gray-200 rounded-xl hover:border-amber-300 hover:shadow-md transition-all duration-200 group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center group-hover:bg-amber-200 transition-colors">
+                      <IconFlagQuestion className="w-5 h-5 text-amber-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-900">FAQs</p>
+                      <p className="text-xs text-gray-500">
+                        See the list of faqs
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-amber-500 transition-colors" />
+                </Link>
+
+                <Link
+                  href="/chat"
+                  className="flex items-center justify-between p-4 bg-white border border-gray-200 rounded-xl hover:border-amber-300 hover:shadow-md transition-all duration-200 group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center group-hover:bg-amber-200 transition-colors">
+                      <MessageCircle className="w-5 h-5 text-amber-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-900">Chat Support</p>
+                      <p className="text-xs text-gray-500">
+                        Chat with our support team
                       </p>
                     </div>
                   </div>

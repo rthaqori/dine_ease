@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getUser } from "@/data/user";
 import { CartItem } from "@/types/cart";
+import { EmailService } from "@/lib/email-service";
 
 interface PlaceOrderRequest {
   orderType?: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
@@ -19,13 +20,22 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
     const sessionId = cookieStore.get("cart_session_id")?.value;
 
-    if (!user?.id && !sessionId) {
+    if (!user && !sessionId) {
       return NextResponse.json(
         {
           success: false,
           message: "Authentication required to place an order",
           order: null,
         },
+        { status: 401 },
+      );
+    }
+
+    const currentUser = await db.user.findUnique({ where: { id: user?.id } });
+
+    if (!currentUser && user?.id) {
+      return NextResponse.json(
+        { success: false, message: "User not found" },
         { status: 401 },
       );
     }
@@ -186,6 +196,21 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Create notification for user only (if logged in)
+      if (user?.id) {
+        await tx.notification.create({
+          data: {
+            userId: user.id,
+            type: "ORDER_PLACED",
+            title: "Order Placed Successfully! 🎉",
+            message: `Your order #${newOrder.orderNumber} has been placed successfully. You will be notified when your order is ready.`,
+            orderId: newOrder.id,
+            isRead: false,
+          },
+        });
+        console.log("Notification created for user:", user.id);
+      }
+
       return {
         ...newOrder,
         items: orderItems,
@@ -204,7 +229,32 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 10. Return success response
+    // 10. Send confirmation email to customer (if logged in)
+    if (currentUser?.email && user?.id) {
+      try {
+        const orderItemsForEmail = cart.items.map((item) => ({
+          name: item.menuItem.name,
+          quantity: item.quantity,
+          price: item.menuItem.price,
+        }));
+
+        await EmailService.sendOrderConfirmationEmail(
+          currentUser.email,
+          currentUser.name || "Valued Customer",
+          order.orderNumber,
+          orderItemsForEmail,
+          order.finalAmount,
+          order.orderType,
+          order.estimatedReadyTime || undefined,
+        );
+        console.log("Order confirmation email sent to:", currentUser.email);
+      } catch (emailError) {
+        console.error("Failed to send order confirmation email:", emailError);
+        // Don't fail the order if email fails
+      }
+    }
+
+    // 11. Return success response
     return NextResponse.json(
       {
         success: true,

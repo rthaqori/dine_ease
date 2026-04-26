@@ -12,7 +12,6 @@ import {
   Calendar,
   Clock,
   Users,
-  ChevronDown,
 } from "lucide-react";
 import {
   Select,

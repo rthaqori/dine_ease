@@ -23,6 +23,7 @@ import { ItemCategory } from "@/types/enums";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { useCart } from "@/contexts/CartContext";
+import { NotificationBell } from "@/components/NotificationBell.tsx";
 
 // Custom hook for debounce
 const useDebounce = <T,>(value: T, delay: number): T => {
@@ -266,7 +267,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="absolute min-h-svh right-3 top-3 h-full">
+        <div className="absolute min-h-svh right-3 top-3">
           {hasItems && itemCount > 0 && (
             <Link href="/cart" className="sticky top-6 ml-3 z-50 left-3">
               <Button
@@ -281,6 +282,8 @@ export default function App() {
             </Link>
           )}
 
+          <NotificationBell />
+
           <Link href="/user" className="sticky top-6 ml-2 z-50 right-3">
             <Button
               aria-label="Go back to categories"
@@ -290,6 +293,7 @@ export default function App() {
             </Button>
           </Link>
         </div>
+
         <div className="bg-white rounded-2xl sm:rounded-t-none shadow-xl overflow-hidden">
           {/* Hero Image */}
           <div className="relative">

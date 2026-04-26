@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getUser } from "@/data/user";
 import { checkTablesAvailability } from "@/lib/reservation-helpers";
+import { EmailService } from "@/lib/email-service";
 
 export async function GET(
   request: NextRequest,
@@ -274,6 +275,22 @@ export async function DELETE(
     const user = await getUser();
     const { id } = await params;
 
+    if (!user?.id) {
+      return NextResponse.json(
+        { success: false, message: "User not authenticated" },
+        { status: 401 },
+      );
+    }
+
+    const currentUser = await db.user.findUnique({ where: { id: user.id } });
+
+    if (!currentUser) {
+      return NextResponse.json(
+        { success: false, message: "User not found" },
+        { status: 401 },
+      );
+    }
+
     const existingReservation = await db.reservation.findUnique({
       where: { id },
       include: { tables: true },
@@ -318,15 +335,59 @@ export async function DELETE(
     });
 
     // Create notification
+    // await db.notification.create({
+    //   data: {
+    //     userId: existingReservation.userId,
+    //     type: "GENERAL_ANNOUNCEMENT",
+    //     title: "Reservation Cancelled",
+    //     message: `Your reservation for ${existingReservation.partySize} people on ${existingReservation.reservationDate.toLocaleString()} has been cancelled.`,
+    //     isRead: false,
+    //   },
+    // });
+
     await db.notification.create({
       data: {
         userId: existingReservation.userId,
-        type: "GENERAL_ANNOUNCEMENT",
+        type: "RESERVATION_CANCELLED",
         title: "Reservation Cancelled",
-        message: `Your reservation for ${existingReservation.partySize} people on ${existingReservation.reservationDate.toLocaleString()} has been cancelled.`,
+        message: `Your reservation for ${existingReservation.partySize} ${
+          existingReservation.partySize === 1 ? "person" : "people"
+        } on ${new Date(existingReservation.reservationDate).toLocaleString()} has been cancelled.${
+          user?.role === "ADMIN" || user?.role === "MANAGER"
+            ? ` Cancelled by ${currentUser.name || "Staff"}.`
+            : ""
+        }`,
         isRead: false,
       },
     });
+
+    const reservedBy = await db.user.findUnique({
+      where: { id: existingReservation.userId },
+    });
+
+    if (!reservedBy) {
+      return NextResponse.json(
+        { success: false, message: "User not found" },
+        { status: 401 },
+      );
+    }
+
+    // Send cancellation email to the customer
+    try {
+      await EmailService.sendReservationCancelledEmail(
+        reservedBy.email,
+        reservedBy.name || "Valued Customer",
+        existingReservation.reservationDate,
+        existingReservation.partySize,
+        user?.role === "ADMIN" || user?.role === "MANAGER"
+          ? currentUser.name
+          : undefined,
+      );
+      console.log("Reservation cancellation email sent to:", reservedBy.email);
+    } catch (emailError) {
+      console.error("Failed to send cancellation email:", emailError);
+      // Don't fail the cancellation if email fails
+    }
 
     return NextResponse.json({
       success: true,
