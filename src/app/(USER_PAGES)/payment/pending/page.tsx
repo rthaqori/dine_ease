@@ -129,7 +129,7 @@ export default function PaymentPendingPage() {
           }
         }
       } catch (error) {
-        console.error("Error fetching payment status:", error);
+        console.log("Error fetching payment status:", error);
       } finally {
         setIsLoading(false);
       }
@@ -164,7 +164,7 @@ export default function PaymentPendingPage() {
           clearInterval(interval);
         }
       } catch (error) {
-        console.error("Polling error:", error);
+        console.log("Polling error:", error);
       }
     }, 3000);
 

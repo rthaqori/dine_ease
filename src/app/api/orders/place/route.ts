@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
         );
         console.log("Order confirmation email sent to:", currentUser.email);
       } catch (emailError) {
-        console.error("Failed to send order confirmation email:", emailError);
+        console.log("Failed to send order confirmation email:", emailError);
         // Don't fail the order if email fails
       }
     }
@@ -289,7 +289,7 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error: any) {
-    console.error("Order placement error:", error);
+    console.log("Order placement error:", error);
 
     // Handle specific errors
     if (error.code === "P2002") {

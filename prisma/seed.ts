@@ -50,7 +50,7 @@ async function clearDatabase() {
 
 main()
   .catch((e) => {
-    console.error("Error during seed:", e);
+    console.log("Error during seed:", e);
     process.exit(1);
   })
   .finally(async () => {

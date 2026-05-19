@@ -88,7 +88,7 @@ export const logIn = async (values: z.infer<typeof loginSchema>) => {
         needsVerification: true,
       };
     } catch (emailError) {
-      console.error("Failed to send verification email:", emailError);
+      console.log("Failed to send verification email:", emailError);
       return {
         error:
           "Your email is not verified. Please contact support to receive a verification link.",

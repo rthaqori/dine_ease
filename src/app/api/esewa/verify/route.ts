@@ -39,7 +39,7 @@ export async function POST(req: Request) {
       );
     }
   } catch (error) {
-    console.error("Error in verify endpoint:", error);
+    console.log("Error in verify endpoint:", error);
     return NextResponse.json(
       {
         success: false,

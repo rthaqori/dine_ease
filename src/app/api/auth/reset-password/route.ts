@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
         "Password reset successfully. You can now login with your new password.",
     });
   } catch (error) {
-    console.error("Reset password error:", error);
+    console.log("Reset password error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to reset password" },
       { status: 500 },

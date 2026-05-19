@@ -30,7 +30,7 @@
 //           const data = await response.json();
 //           console.log("🔍 Lookup verification:", data);
 //         } catch (error) {
-//           console.error("Lookup error:", error);
+//           console.log("Lookup error:", error);
 //         }
 //       }
 //     };

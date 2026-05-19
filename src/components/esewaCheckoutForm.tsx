@@ -129,7 +129,7 @@ const EsewaCheckoutForm: React.FC<EsewaCheckoutFormProps> = ({
           // Submit the form to eSewa
           const form = document.querySelector("form");
           if (!form) {
-            console.error("Form element not found!");
+            console.log("Form element not found!");
             setError("Form submission failed. Please try again.");
             return;
           }
@@ -140,7 +140,7 @@ const EsewaCheckoutForm: React.FC<EsewaCheckoutFormProps> = ({
         onError: () => setError("Failed to place order. Please try again."),
       });
     } catch (error) {
-      console.error("Error during form submission:", error);
+      console.log("Error during form submission:", error);
       setError(
         error instanceof Error
           ? error.message

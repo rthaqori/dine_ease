@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
       message: "Cart summary retrieved successfully",
     });
   } catch (error: any) {
-    console.error("Cart summary error:", error);
+    console.log("Cart summary error:", error);
 
     // Handle specific error types
     if (error.name === "PrismaClientKnownRequestError") {

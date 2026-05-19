@@ -126,7 +126,7 @@ export async function POST(req: Request) {
     console.log("Step 5: Checking KHALTI_SECRET_KEY...");
     const secretKey = process.env.KHALTI_SECRET_KEY;
     if (!secretKey) {
-      console.error("❌ Step 5.1: KHALTI_SECRET_KEY not found");
+      console.log("❌ Step 5.1: KHALTI_SECRET_KEY not found");
       return NextResponse.json(
         {
           success: false,
@@ -273,7 +273,7 @@ export async function POST(req: Request) {
         errorData = { detail: responseText };
       }
 
-      console.error("❌ Step 9.3: Khalti API error:", errorData);
+      console.log("❌ Step 9.3: Khalti API error:", errorData);
 
       return NextResponse.json(
         {
@@ -306,7 +306,7 @@ export async function POST(req: Request) {
       });
       console.log("✅ Payment record created:", payment.id);
     } catch (dbError) {
-      console.error("❌ Step 11.1: Database error:", dbError);
+      console.log("❌ Step 11.1: Database error:", dbError);
       // Continue even if DB save fails? Probably not
       throw dbError;
     }
@@ -323,7 +323,7 @@ export async function POST(req: Request) {
       order_number: order.orderNumber,
     });
   } catch (error) {
-    console.error("💥 Server error at step:", error);
+    console.log("💥 Server error at step:", error);
     return NextResponse.json(
       {
         success: false,

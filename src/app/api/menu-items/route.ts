@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("GET /api/menu-items error:", error);
+    console.log("GET /api/menu-items error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to fetch menu items" },
       { status: 500 },
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
       message: "Menu item created successfully",
     });
   } catch (error) {
-    console.error("POST /api/menu-items error:", error);
+    console.log("POST /api/menu-items error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to create menu item" },
       { status: 500 },
@@ -158,7 +158,7 @@ export async function DELETE(request: NextRequest) {
       message: "Menu item deleted successfully",
     });
   } catch (error) {
-    console.error("DELETE /api/menu-items/[id] error:", error);
+    console.log("DELETE /api/menu-items/[id] error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to delete menu item" },
       { status: 500 },
@@ -191,7 +191,7 @@ export async function PUT(request: NextRequest) {
       message: "Availability updated successfully",
     });
   } catch (error) {
-    console.error("PUT /api/menu-items error:", error);
+    console.log("PUT /api/menu-items error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to update availability" },
       { status: 500 },

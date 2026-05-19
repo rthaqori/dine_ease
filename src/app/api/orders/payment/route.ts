@@ -66,7 +66,7 @@ export async function PATCH(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
-    console.error("Error updating payment status:", error);
+    console.log("Error updating payment status:", error);
 
     return NextResponse.json(
       {

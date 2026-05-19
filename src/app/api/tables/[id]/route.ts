@@ -35,7 +35,7 @@ export async function GET(
       data: table,
     });
   } catch (error) {
-    console.error("Error fetching table:", error);
+    console.log("Error fetching table:", error);
     return NextResponse.json(
       {
         error: "Failed to fetch table",
@@ -106,7 +106,7 @@ export async function PUT(
       message: "Table updated successfully",
     });
   } catch (error) {
-    console.error("Error updating table:", error);
+    console.log("Error updating table:", error);
     return NextResponse.json(
       {
         error: "Failed to update table",
@@ -169,7 +169,7 @@ export async function DELETE(
       message: "Table deleted successfully",
     });
   } catch (error) {
-    console.error("Error deleting table:", error);
+    console.log("Error deleting table:", error);
     return NextResponse.json(
       {
         error: "Failed to delete table",

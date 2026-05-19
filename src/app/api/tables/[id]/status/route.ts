@@ -68,7 +68,7 @@ export async function PATCH(
       message: `Table status updated to ${status}`,
     });
   } catch (error) {
-    console.error("Error updating table status:", error);
+    console.log("Error updating table status:", error);
     return NextResponse.json(
       {
         error: "Failed to update table status",
