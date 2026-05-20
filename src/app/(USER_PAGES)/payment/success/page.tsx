@@ -104,7 +104,7 @@
 // app/payment/success/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -130,6 +130,14 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
+export default function PaymentSuccessPage() {
+  return (
+    <Suspense fallback={<PaymentSuccessSkeleton />}>
+      <PaymentSuccessPageContent />
+    </Suspense>
+  );
+}
+
 interface PaymentSuccessData {
   orderId: string;
   orderNumber: string;
@@ -151,7 +159,7 @@ interface PaymentSuccessData {
   };
 }
 
-export default function PaymentSuccessPage() {
+function PaymentSuccessPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [paymentData, setPaymentData] = useState<PaymentSuccessData | null>(

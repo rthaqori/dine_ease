@@ -27,12 +27,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { OrderType } from "@/types/enums";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import EsewaCheckoutForm from "@/components/esewaCheckoutForm";
 
 export default function CartSummaryContent() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <CartSummaryContents />
+    </Suspense>
+  );
+}
+
+function CartSummaryContents() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const orderType = searchParams.get("orderType");

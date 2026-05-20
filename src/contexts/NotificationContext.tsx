@@ -6,13 +6,14 @@ import React, {
   useEffect,
   useState,
   useCallback,
-  useRef,
 } from "react";
+
 import {
   useNotifications,
   useMarkAsRead,
   useMarkAllAsRead,
 } from "@/hooks/useNotifications";
+
 import { Notification } from "@/types/notification";
 import { toast } from "sonner";
 
@@ -31,11 +32,13 @@ const NotificationContext = createContext<NotificationContextType | undefined>(
 
 export function useNotificationContext() {
   const context = useContext(NotificationContext);
+
   if (!context) {
     throw new Error(
       "useNotificationContext must be used within a NotificationProvider",
     );
   }
+
   return context;
 }
 
@@ -43,10 +46,36 @@ interface NotificationProviderProps {
   children: React.ReactNode;
 }
 
-// Track which notifications have been toasted
-const toastedNotificationIds = new Set<string>();
+/* -------------------------------------------------------------------------- */
+/*                            LOCAL STORAGE HELPERS                           */
+/* -------------------------------------------------------------------------- */
 
-// Helper function to show toast based on notification type
+const TOASTED_STORAGE_KEY = "toasted-notification-ids";
+
+const getToastedIds = (): Set<string> => {
+  if (typeof window === "undefined") {
+    return new Set();
+  }
+
+  try {
+    const stored = localStorage.getItem(TOASTED_STORAGE_KEY);
+
+    return stored ? new Set(JSON.parse(stored)) : new Set();
+  } catch {
+    return new Set();
+  }
+};
+
+const saveToastedIds = (ids: Set<string>) => {
+  if (typeof window === "undefined") return;
+
+  localStorage.setItem(TOASTED_STORAGE_KEY, JSON.stringify(Array.from(ids)));
+};
+
+/* -------------------------------------------------------------------------- */
+/*                               TOAST HELPERS                                */
+/* -------------------------------------------------------------------------- */
+
 const showNotificationToast = (
   title: string,
   message: string,
@@ -56,7 +85,7 @@ const showNotificationToast = (
   const toastOptions = {
     description: message,
     duration: 5000,
-    icon: icon,
+    icon,
   };
 
   switch (type) {
@@ -71,12 +100,18 @@ const showNotificationToast = (
     case "ORDER_CANCELLED":
     case "PAYMENT_FAILED":
     case "RESERVATION_CANCELLED":
-      toast.error(title, { ...toastOptions, duration: 6000 });
+      toast.error(title, {
+        ...toastOptions,
+        duration: 6000,
+      });
       break;
 
     case "ORDER_READY":
     case "ORDER_SERVED":
-      toast.info(title, { ...toastOptions, duration: 8000 });
+      toast.info(title, {
+        ...toastOptions,
+        duration: 8000,
+      });
       break;
 
     default:
@@ -84,41 +119,56 @@ const showNotificationToast = (
   }
 };
 
-// Helper function to get toast icon
 const getToastIcon = (type: string): string => {
   switch (type) {
     case "ORDER_PLACED":
       return "🛒";
+
     case "ORDER_READY":
       return "✅";
+
     case "ORDER_CANCELLED":
       return "❌";
+
     case "PAYMENT_RECEIVED":
       return "💰";
+
     case "PAYMENT_FAILED":
       return "⚠️";
+
     case "LOYALTY_POINTS_EARNED":
       return "⭐";
+
     case "LOYALTY_POINTS_REDEEMED":
       return "🎁";
+
     case "RESERVATION_CONFIRMED":
       return "📅";
+
     case "RESERVATION_CANCELLED":
       return "❌";
+
     default:
       return "🔔";
   }
 };
 
+/* -------------------------------------------------------------------------- */
+/*                            NOTIFICATION PROVIDER                           */
+/* -------------------------------------------------------------------------- */
+
 export function NotificationProvider({ children }: NotificationProviderProps) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const previousUnreadCount = useRef<number>(0);
 
-  const { data, isLoading, refetch } = useNotifications({ limit: 50 });
+  const { data, isLoading, refetch } = useNotifications({
+    limit: 50,
+  });
+
   const markAsReadMutation = useMarkAsRead();
   const markAllAsReadMutation = useMarkAllAsRead();
 
-  // Poll for new notifications every 10 seconds
+  /* ------------------------------- POLLING -------------------------------- */
+
   useEffect(() => {
     const interval = setInterval(() => {
       refetch();
@@ -127,55 +177,83 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
     return () => clearInterval(interval);
   }, [refetch]);
 
+  /* ------------------------- HANDLE NEW NOTIFICATIONS ---------------------- */
+
   useEffect(() => {
-    if (data?.data?.notifications) {
-      const newNotifications = data.data.notifications;
-      const currentUnread = newNotifications.filter((n) => !n.isRead).length;
+    if (!data?.data?.notifications) return;
 
-      // Find new unread notifications
-      const newUnreadNotifications = newNotifications.filter(
-        (n) => !n.isRead && !toastedNotificationIds.has(n.id),
+    const fetchedNotifications = data.data.notifications;
+
+    setNotifications(fetchedNotifications);
+
+    const toastedIds = getToastedIds();
+
+    // Only show toast for unread notifications
+    // that have NOT already been toasted
+    const newUnreadNotifications = fetchedNotifications.filter(
+      (notification) =>
+        !notification.isRead && !toastedIds.has(notification.id),
+    );
+
+    newUnreadNotifications.forEach((notification: Notification) => {
+      toastedIds.add(notification.id);
+
+      const icon = getToastIcon(notification.type);
+
+      showNotificationToast(
+        notification.title,
+        notification.message,
+        notification.type,
+        icon,
       );
+    });
 
-      // Show toast for each new unread notification
-      newUnreadNotifications.forEach((notification: Notification) => {
-        // Add to toasted set to prevent duplicate toasts
-        toastedNotificationIds.add(notification.id);
-
-        const icon = getToastIcon(notification.type);
-        showNotificationToast(
-          notification.title,
-          notification.message,
-          notification.type,
-          icon,
-        );
-      });
-
-      // Update the ref with current unread count
-      previousUnreadCount.current = currentUnread;
-
-      setNotifications(newNotifications);
-    }
+    saveToastedIds(toastedIds);
   }, [data]);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  /* ----------------------------- UNREAD COUNT ------------------------------ */
+
+  const unreadCount = notifications.filter(
+    (notification) => !notification.isRead,
+  ).length;
+
+  /* ----------------------------- MARK AS READ ------------------------------ */
 
   const handleMarkAsRead = useCallback(
     async (id: string) => {
       await markAsReadMutation.mutateAsync(id);
+
       setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+        prev.map((notification) =>
+          notification.id === id
+            ? {
+                ...notification,
+                isRead: true,
+              }
+            : notification,
+        ),
       );
     },
     [markAsReadMutation],
   );
 
+  /* --------------------------- MARK ALL AS READ ---------------------------- */
+
   const handleMarkAllAsRead = useCallback(async () => {
     await markAllAsReadMutation.mutateAsync();
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    // Clear all toasted IDs when all are marked as read
-    toastedNotificationIds.clear();
+
+    setNotifications((prev) =>
+      prev.map((notification) => ({
+        ...notification,
+        isRead: true,
+      })),
+    );
+
+    // Clear stored toasted notifications
+    localStorage.removeItem(TOASTED_STORAGE_KEY);
   }, [markAllAsReadMutation]);
+
+  /* -------------------------------- VALUE --------------------------------- */
 
   const value = {
     notifications,
