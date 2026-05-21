@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getUser } from "@/data/user";
 import { CartItem } from "@/types/cart";
-import { EmailService } from "@/lib/email-service";
+import { sendOrderConfirmationEmail } from "@/lib/email-service";
 
 interface PlaceOrderRequest {
   orderType?: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
           price: item.menuItem.price,
         }));
 
-        await EmailService.sendOrderConfirmationEmail(
+        await sendOrderConfirmationEmail(
           currentUser.email,
           currentUser.name || "Valued Customer",
           order.orderNumber,

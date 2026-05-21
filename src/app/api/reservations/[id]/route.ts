@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getUser } from "@/data/user";
 import { checkTablesAvailability } from "@/lib/reservation-helpers";
-import { EmailService } from "@/lib/email-service";
+import { sendReservationCancelledEmail } from "@/lib/email-service";
 
 export async function GET(
   request: NextRequest,
@@ -374,7 +374,7 @@ export async function DELETE(
 
     // Send cancellation email to the customer
     try {
-      await EmailService.sendReservationCancelledEmail(
+      await sendReservationCancelledEmail(
         reservedBy.email,
         reservedBy.name || "Valued Customer",
         existingReservation.reservationDate,

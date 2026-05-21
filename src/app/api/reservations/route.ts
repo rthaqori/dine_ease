@@ -5,7 +5,7 @@ import {
   checkTablesAvailability,
   getAvailableTables,
 } from "@/lib/reservation-helpers";
-import { EmailService } from "@/lib/email-service";
+import { sendReservationConfirmationEmail } from "@/lib/email-service";
 
 export async function GET(request: NextRequest) {
   try {
@@ -278,7 +278,7 @@ export async function POST(request: NextRequest) {
 
     // Send confirmation email
     try {
-      await EmailService.sendReservationConfirmationEmail(
+      await sendReservationConfirmationEmail(
         currentUser.email,
         currentUser.name || "Valued Customer",
         reservationDateTime,

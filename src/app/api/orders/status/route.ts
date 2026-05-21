@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
-import { EmailService } from "@/lib/email-service";
 import { NotificationType } from "@/generated/enums";
+import {
+  sendOrderCancelledEmail,
+  sendOrderCompletedEmail,
+} from "@/lib/email-service";
 
 const getNotificationTypeFromStatus = (status: string): NotificationType => {
   switch (status) {
@@ -345,7 +348,7 @@ export async function PATCH(request: NextRequest) {
           price: item.unitPrice,
         }));
 
-        await EmailService.sendOrderCompletedEmail(
+        await sendOrderCompletedEmail(
           existingOrder.user.email,
           existingOrder.user.name || "Valued Customer",
           existingOrder.orderNumber,
@@ -356,7 +359,7 @@ export async function PATCH(request: NextRequest) {
       }
 
       if (status === "CANCELLED") {
-        await EmailService.sendOrderCancelledEmail(
+        await sendOrderCancelledEmail(
           existingOrder.user.email,
           existingOrder.user.name || "Valued Customer",
           existingOrder.orderNumber,
