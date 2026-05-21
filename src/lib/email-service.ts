@@ -1,5 +1,7 @@
 // import nodemailer from "nodemailer";
 
+import { sendEmail } from "./resend";
+
 // const transporter = nodemailer.createTransport({
 //   host: process.env.EMAIL_HOST,
 //   port: parseInt(process.env.EMAIL_PORT || "587"),
@@ -785,10 +787,6 @@
 //   sendLowStockAlertEmail,
 // };
 
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 // Email template wrapper (keep your existing template)
 const emailTemplate = (content: string, title: string) => `
 <!DOCTYPE html>
@@ -876,16 +874,6 @@ const emailTemplate = (content: string, title: string) => `
 </body>
 </html>
 `;
-
-// Helper function to send emails via Resend
-async function sendEmail(to: string, subject: string, html: string) {
-  await resend.emails.send({
-    from: process.env.RESEND_FROM_EMAIL!,
-    to,
-    subject,
-    html,
-  });
-}
 
 // 1. Verification Email
 export async function sendVerificationEmail(
