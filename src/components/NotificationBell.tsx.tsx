@@ -82,7 +82,7 @@ export function NotificationBell() {
           )}
         </div>
 
-        <ScrollArea className="max-h-96">
+        <ScrollArea className="h-[400px]">
           {notifications.length === 0 ? (
             <div className="p-8 text-center text-gray-500 text-sm">
               No notifications

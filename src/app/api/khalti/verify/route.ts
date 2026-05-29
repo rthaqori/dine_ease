@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 
     switch (lookupData.status) {
       case "Completed":
-        console.log("✅ Payment completed and verified");
+        console.log(" Payment completed and verified");
 
         // Update payment in database
         await db.$transaction(async (tx) => {
@@ -252,6 +252,6 @@ export async function GET(req: NextRequest) {
     );
   } finally {
     const duration = Date.now() - startTime;
-    console.log(`✅ Callback processed in ${duration}ms`);
+    console.log(` Callback processed in ${duration}ms`);
   }
 }

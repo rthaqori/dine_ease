@@ -531,7 +531,7 @@ import { sendEmail } from "./resend";
 //   transactionId: string,
 // ) {
 //   const content = `
-//     <h2>Payment Confirmed! ✅</h2>
+//     <h2>Payment Confirmed! </h2>
 //     <p>Hello ${name},</p>
 //     <p>Your payment has been successfully processed.</p>
 
@@ -1243,7 +1243,7 @@ export async function sendPaymentConfirmationEmail(
   transactionId: string,
 ) {
   const content = `
-    <h2>Payment Confirmed! ✅</h2>
+    <h2>Payment Confirmed! </h2>
     <p>Hello ${name},</p>
     <p>Your payment has been successfully processed.</p>
     

@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.log("Create address error:", error);
 
-    // ✅ Duplicate address case
+    //  Duplicate address case
     if (error.message === "DUPLICATE_ADDRESS") {
       return NextResponse.json(
         {

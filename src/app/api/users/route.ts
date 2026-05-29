@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     // Execute query
     const [users, total] = await Promise.all([
       db.user.findMany({
-        // ✅ Use lowercase 'user' for Prisma client
+        // Use lowercase 'user' for Prisma client
         where,
         skip,
         take: limit,

@@ -25,7 +25,7 @@ async function main() {
   await createStaffShifts();
   await createNotifications();
 
-  console.log("✅ Seed completed successfully!");
+  console.log(" Seed completed successfully!");
 }
 
 async function clearDatabase() {

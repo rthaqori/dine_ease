@@ -46,6 +46,7 @@ function CartSummaryContents() {
   const orderType = searchParams.get("orderType");
   const deliveryAddressId = searchParams.get("deliveryAddressId");
   const specialInstruction = searchParams.get("specialInstruction");
+  const isPointsApplied = searchParams.get("isPointsApplied");
 
   if (!orderType) return <div>Error....</div>;
 
@@ -53,7 +54,10 @@ function CartSummaryContents() {
     orderType: orderType as OrderType,
     addressId: deliveryAddressId!,
     specialInstruction: specialInstruction!,
+    isPointsApplied: isPointsApplied === "true" ? true : false,
   });
+
+  console.log("Cart Summary Data:", data);
 
   useEffect(() => {
     refetch();
@@ -409,6 +413,14 @@ function CartSummaryContents() {
                       <div className="flex justify-between text-sm text-green-600">
                         <span>Discount</span>
                         <span>-{formatCurrency(summary.discountAmount)}</span>
+                      </div>
+                    )}
+                    {summary.loyaltyDiscountAmount > 0 && (
+                      <div className="flex justify-between text-sm text-green-600">
+                        <span>Loyalty Discount</span>
+                        <span>
+                          -{formatCurrency(summary.loyaltyDiscountAmount)}
+                        </span>
                       </div>
                     )}
                     <Separator className="bg-amber-100" />

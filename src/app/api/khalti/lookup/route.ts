@@ -97,7 +97,7 @@ export async function POST(req: Request) {
 
     // 6. Parse and validate Khalti response
     const data = JSON.parse(responseText);
-    console.log("✅ Khalti lookup success:", {
+    console.log("Khalti lookup success:", {
       status: data.status,
       total_amount: data.total_amount,
       transaction_id: data.transaction_id,
@@ -140,6 +140,6 @@ export async function POST(req: Request) {
     );
   } finally {
     const duration = Date.now() - startTime;
-    console.log(`✅ Lookup completed in ${duration}ms`);
+    console.log(` Lookup completed in ${duration}ms`);
   }
 }

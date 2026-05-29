@@ -7,6 +7,8 @@ export async function POST(request: NextRequest) {
   try {
     const { token, newPassword, confirmPassword } = await request.json();
 
+    console.log("Reset password request received with token:", token);
+
     if (!token || !newPassword || !confirmPassword) {
       return NextResponse.json(
         { success: false, message: "All fields are required" },

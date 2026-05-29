@@ -42,7 +42,7 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    console.log("✅ Step 2.2: Order ID present:", orderId);
+    console.log(" Step 2.2: Order ID present:", orderId);
 
     // 2. Fetch order with details
     console.log("Step 3: Fetching order from database...");
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
       );
     }
 
-    console.log("✅ Step 3.3: Order found:", {
+    console.log(" Step 3.3: Order found:", {
       orderNumber: order.orderNumber,
       finalAmount: order.finalAmount,
       status: order.status,
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
       );
     }
 
-    console.log("✅ Step 4.2: No existing paid payment found");
+    console.log(" Step 4.2: No existing paid payment found");
 
     // 3. Check secret key
     console.log("Step 5: Checking KHALTI_SECRET_KEY...");
@@ -137,7 +137,7 @@ export async function POST(req: Request) {
       );
     }
     console.log(
-      "✅ Step 5.2: KHALTI_SECRET_KEY found (length:",
+      " Step 5.2: KHALTI_SECRET_KEY found (length:",
       secretKey.length,
       ")",
     );
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    console.log("✅ Step 6.2: Amount validation passed");
+    console.log(" Step 6.2: Amount validation passed");
 
     // 5. Build request payload
     console.log("Step 7: Building Khalti payload...");
@@ -289,7 +289,7 @@ export async function POST(req: Request) {
     // 10. Parse success response
     console.log("Step 10: Parsing success response...");
     const data = JSON.parse(responseText);
-    console.log("✅ Khalti success response:", data);
+    console.log(" Khalti success response:", data);
 
     // 11. Store payment initiation in database
     console.log("Step 11: Storing payment in database...");
@@ -304,7 +304,7 @@ export async function POST(req: Request) {
           gatewayResponse: data,
         },
       });
-      console.log("✅ Payment record created:", payment.id);
+      console.log("Payment record created:", payment.id);
     } catch (dbError) {
       console.log("❌ Step 11.1: Database error:", dbError);
       // Continue even if DB save fails? Probably not

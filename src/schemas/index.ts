@@ -59,7 +59,7 @@ export const addressSchema = z.object({
     .min(1, { message: "Postal code is required" })
     .max(20, { message: "Postal code is too long" })
     .regex(/^[A-Za-z0-9\s\-]+$/, { message: "Invalid postal code format" }),
-  country: z.string().min(2, "Country is required"), // ✅ REQUIRED
+  country: z.string().min(2, "Country is required"), // REQUIRED
   isDefault: z.boolean().optional(),
 });
 
