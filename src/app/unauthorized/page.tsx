@@ -33,7 +33,7 @@ export default function UnauthorizedPage() {
                   Go to Home
                 </Button>
               </Link>
-              <Link href="/profile">
+              <Link href="/user">
                 <Button
                   variant="outline"
                   className="border-gray-300 text-gray-700"

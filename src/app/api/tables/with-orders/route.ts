@@ -7,19 +7,6 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getUser();
 
-    // Check if user is staff
-    if (
-      !user ||
-      (user.role !== "ADMIN" &&
-        user.role !== "MANAGER" &&
-        user.role !== "WAITER")
-    ) {
-      return NextResponse.json(
-        { error: "Unauthorized. Staff access required." },
-        { status: 401 },
-      );
-    }
-
     // Get all tables with active orders (DINE_IN orders that are not completed/cancelled)
     const activeOrders = await db.order.findMany({
       where: {

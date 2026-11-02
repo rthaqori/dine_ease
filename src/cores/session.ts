@@ -27,7 +27,7 @@ export type Cookies = {
       httpOnly?: boolean;
       sameSite?: "strict" | "lax";
       expires: number;
-    }
+    },
   ) => void;
   get: (key: string) => { name: string; value: string } | undefined;
   delete: (key: string) => void;
@@ -38,7 +38,7 @@ export const COOKIE_SESSION_KEY = "authToken";
 
 export const createUserSession = async (
   user: UserSession,
-  cookies: Cookies
+  cookies: Cookies,
 ) => {
   const sessionToken = crypto.randomBytes(512).toString("hex").normalize();
 
@@ -47,7 +47,7 @@ export const createUserSession = async (
     userSessionSchema.safeParse(user).data,
     {
       ex: SESSION_EXPERATION_SECONDS,
-    }
+    },
   );
 
   setCookie(sessionToken, cookies);
@@ -81,7 +81,7 @@ export const getUserSessionById = async (sessionToken: string) => {
 };
 
 export const removeUserFromSession = async (
-  cookies: Pick<Cookies, "get" | "delete">
+  cookies: Pick<Cookies, "get" | "delete">,
 ) => {
   const sessionToken = cookies.get(COOKIE_SESSION_KEY)?.value;
 
@@ -94,7 +94,7 @@ export const removeUserFromSession = async (
 
 export const updateUserSessionData = async (
   user: UserSession,
-  cookies: Pick<Cookies, "get">
+  cookies: Pick<Cookies, "get">,
 ) => {
   const sessionToken = cookies.get(COOKIE_SESSION_KEY)?.value;
   if (sessionToken == null) return null;
@@ -104,12 +104,12 @@ export const updateUserSessionData = async (
     userSessionSchema.safeParse(user).data,
     {
       ex: SESSION_EXPERATION_SECONDS,
-    }
+    },
   );
 };
 
 export const updateUserSessionExpiration = async (
-  cookies: Pick<Cookies, "get" | "set">
+  cookies: Pick<Cookies, "get" | "set">,
 ) => {
   const sessionToken = cookies.get(COOKIE_SESSION_KEY)?.value;
   if (sessionToken == null) return null;
