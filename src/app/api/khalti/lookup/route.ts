@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     // if (!rateLimit.allowed) { ... }
 
     // 4. Make lookup API call to Khalti
-    const isProduction = process.env.NODE_ENV === "production";
+    const isProduction = process.env.VERCEL_ENV === "production";
     const khaltiApiUrl = isProduction
       ? "https://khalti.com/api/v2/epayment/lookup/"
       : "https://dev.khalti.com/api/v2/epayment/lookup/";

@@ -81,7 +81,7 @@ export async function PATCH(
         message: "Failed to set address as default",
         address: null,
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );

@@ -3,10 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getUser } from "@/data/user";
 import { sendOrderConfirmationEmail } from "@/lib/email-service";
-import {
-  calculateLoyaltyDiscount,
-  calculateOrderTotals,
-} from "@/lib/pricing";
+import { calculateLoyaltyDiscount, calculateOrderTotals } from "@/lib/pricing";
 import {
   REDEMPTION_DESCRIPTION_PREFIX,
   restoreRedeemedPoints,
@@ -90,7 +87,11 @@ async function supersedeAbandonedOnlineOrders(userId: string) {
       });
 
       // Re-check inside the transaction: a callback may have just paid it.
-      if (!order || order.status !== "PENDING" || order.paymentStatus !== "PENDING") {
+      if (
+        !order ||
+        order.status !== "PENDING" ||
+        order.paymentStatus !== "PENDING"
+      ) {
         return;
       }
 
@@ -388,7 +389,7 @@ export async function POST(request: NextRequest) {
 
     return fail("Failed to place order. Please try again.", 500, {
       error:
-        process.env.NODE_ENV === "development"
+        process.env.VERCEL_ENV === "development"
           ? (error as Error)?.message
           : undefined,
     });

@@ -9,12 +9,10 @@ import {
   roundToTwo,
 } from "@/lib/pricing";
 
-
 export async function POST(request: NextRequest) {
   try {
     const { addressId, orderType, specialInstruction, isPointsApplied } =
       await request.json();
-
 
     // Validate order type
     if (
@@ -247,7 +245,6 @@ export async function POST(request: NextRequest) {
       })),
     };
 
-
     return NextResponse.json({
       success: true,
       cart: {
@@ -285,7 +282,7 @@ export async function POST(request: NextRequest) {
     }
 
     const errorMessage =
-      process.env.NODE_ENV === "development"
+      process.env.VERCEL_ENV === "development"
         ? error.message
         : "An error occurred while fetching cart summary";
 
@@ -293,7 +290,9 @@ export async function POST(request: NextRequest) {
       {
         success: false,
         message: "Failed to retrieve cart summary",
-        ...(process.env.NODE_ENV === "development" && { error: errorMessage }),
+        ...(process.env.VERCEL_ENV === "development" && {
+          error: errorMessage,
+        }),
       },
       { status: 500 },
     );

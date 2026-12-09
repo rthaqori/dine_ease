@@ -52,7 +52,7 @@ export async function GET(
         message: "Failed to retrieve address",
         address: null,
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );
@@ -170,7 +170,7 @@ export async function PUT(
         message: "Failed to update address",
         address: null,
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );
@@ -237,7 +237,7 @@ export async function DELETE(
         success: false,
         message: "Failed to delete address",
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );

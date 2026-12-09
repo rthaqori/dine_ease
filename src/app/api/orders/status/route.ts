@@ -446,7 +446,7 @@ export async function PATCH(request: NextRequest) {
         message: "Internal server error",
         error: error instanceof Error ? error.message : "Unknown error",
         details:
-          process.env.NODE_ENV === "development"
+          process.env.VERCEL_ENV === "development"
             ? {
                 name: error instanceof Error ? error.name : "Unknown",
                 stack: error instanceof Error ? error.stack : undefined,

@@ -127,7 +127,7 @@ export async function GET(request: NextRequest) {
         path: "/",
         maxAge: 60 * 60 * 24 * 365,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.VERCEL_ENV === "production",
       });
     }
 
@@ -245,7 +245,7 @@ export async function POST(request: NextRequest) {
         path: "/",
         maxAge: 60 * 60 * 24 * 365,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.VERCEL_ENV === "production",
       });
     }
 

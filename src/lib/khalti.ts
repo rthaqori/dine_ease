@@ -7,7 +7,7 @@ import {
 } from "@/lib/payments";
 
 const KHALTI_HOST =
-  process.env.NODE_ENV === "production"
+  process.env.VERCEL_ENV === "production"
     ? "https://khalti.com"
     : "https://dev.khalti.com";
 
@@ -46,7 +46,9 @@ export async function lookupKhaltiPayment(
   const data = await response.json().catch(() => null);
 
   if (!response.ok || !data) {
-    throw new Error(data?.detail || `Khalti lookup failed (${response.status})`);
+    throw new Error(
+      data?.detail || `Khalti lookup failed (${response.status})`,
+    );
   }
 
   return data as KhaltiLookupResponse;
@@ -69,7 +71,10 @@ export async function settleKhaltiPayment(
 
   const lookup = await lookupKhaltiPayment(pidx);
   const orderId =
-    payment?.orderId ?? lookup.purchase_order_id ?? fallbackOrderId ?? undefined;
+    payment?.orderId ??
+    lookup.purchase_order_id ??
+    fallbackOrderId ??
+    undefined;
 
   if (!orderId) {
     return { outcome: "failed", reason: "missing_order_id" };
@@ -124,15 +129,27 @@ export async function settleKhaltiPayment(
 
     case "User canceled":
     case "Cancelled":
-      await markPaymentFailed({ orderId, transactionId: pidx, gatewayResponse });
+      await markPaymentFailed({
+        orderId,
+        transactionId: pidx,
+        gatewayResponse,
+      });
       return { outcome: "failed", orderId, reason: "cancelled" };
 
     case "Expired":
-      await markPaymentFailed({ orderId, transactionId: pidx, gatewayResponse });
+      await markPaymentFailed({
+        orderId,
+        transactionId: pidx,
+        gatewayResponse,
+      });
       return { outcome: "failed", orderId, reason: "expired" };
 
     default:
-      await markPaymentFailed({ orderId, transactionId: pidx, gatewayResponse });
+      await markPaymentFailed({
+        orderId,
+        transactionId: pidx,
+        gatewayResponse,
+      });
       return { outcome: "failed", orderId, reason: "failed" };
   }
 }

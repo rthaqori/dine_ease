@@ -204,7 +204,7 @@ export async function GET(
         success: false,
         message: "Failed to fetch station orders",
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );

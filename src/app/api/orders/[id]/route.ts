@@ -107,7 +107,7 @@ export async function GET(
         success: false,
         message: "Failed to fetch order details",
         error:
-          process.env.NODE_ENV === "development"
+          process.env.VERCEL_ENV === "development"
             ? (error as Error).message
             : undefined,
         code: "ORDER_FETCH_ERROR",

@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
         message: "Failed to retrieve addresses",
         addresses: [],
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
         message: "Failed to create address",
         address: null,
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );

@@ -198,7 +198,7 @@ function PaymentContent() {
               </Link>
             </div>
 
-            {process.env.NODE_ENV !== "production" && <SandboxHint />}
+            {process.env.VERCEL_ENV !== "production" && <SandboxHint />}
 
             <div className="flex items-center justify-center gap-2 text-gray-500">
               <Shield className="h-4 w-4" />

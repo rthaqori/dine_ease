@@ -164,7 +164,7 @@ export async function GET(request: NextRequest) {
         success: false,
         message: "Failed to fetch orders",
         error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
+          process.env.VERCEL_ENV === "development" ? error.message : undefined,
       },
       { status: 500 },
     );

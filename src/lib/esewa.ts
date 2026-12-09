@@ -14,7 +14,7 @@ import {
   VerifyPaymentResponse,
 } from "@/types/esewa";
 
-const isProduction = process.env.NODE_ENV === "production";
+const isProduction = process.env.VERCEL_ENV === "production";
 
 /**
  * eSewa's published sandbox credentials. They are only used as a convenience
@@ -264,7 +264,9 @@ export async function checkEsewaTransactionStatus({
     `&total_amount=${encodeURIComponent(formatEsewaAmount(totalAmount))}` +
     `&transaction_uuid=${encodeURIComponent(transactionUuid)}`;
 
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+  });
 
   if (!response.ok) {
     throw new Error(`eSewa status API responded with ${response.status}`);
