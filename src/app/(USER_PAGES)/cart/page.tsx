@@ -37,8 +37,10 @@ export default function CartPage() {
           <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
             <div className="relative h-48 bg-gradient-to-r from-amber-500 to-orange-500">
               <div className="absolute inset-0 bg-black/20" />
-              <div className="absolute bottom-4 left-6">
-                <h1 className="text-3xl font-bold text-white">Your Cart</h1>
+              <div className="absolute bottom-4 left-4 right-4">
+                <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
+                  Your Cart
+                </h1>
                 <p className="text-white/90 text-sm">
                   Review and manage your order
                 </p>
@@ -53,21 +55,21 @@ export default function CartPage() {
                 Your cart is empty
               </h2>
               <p className="text-gray-600 mb-8 max-w-md mx-auto">
-                Looks like you haven't added any delicious items to your cart
+                Looks like you haven&apos;t added any delicious items to your cart
                 yet.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <Link href="/">
-                  <Button className="bg-amber-500 hover:bg-amber-600 text-white px-6">
+                  <Button className="h-12 rounded-xl bg-amber-500 px-6 text-white hover:bg-amber-600">
                     Browse Menu
                   </Button>
                 </Link>
                 <Link href="/">
                   <Button
                     variant="outline"
-                    className="border-gray-300 text-gray-700"
+                    className="h-12 rounded-xl border-gray-200 px-6 text-gray-700 hover:bg-gray-50"
                   >
-                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    <ArrowLeft className="h-4 w-4" />
                     Back to Home
                   </Button>
                 </Link>

@@ -30,8 +30,13 @@ import { Label } from "./ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { LoginDialog } from "./dialogs/LoginDialog";
 
-const VAT_RATE = 0.13;
-const POINTS_TO_CASH_RATE = 10;
+import {
+  POINTS_TO_CASH_RATE,
+  VAT_RATE,
+  calculateLoyaltyDiscount,
+  calculateOrderTotals,
+  pointsEarnedFor,
+} from "@/lib/pricing";
 
 export const CheckoutForm = () => {
   const router = useRouter();
@@ -57,20 +62,20 @@ export const CheckoutForm = () => {
   const { data: loyaltyResponse, refetch: refetchLoyalty } = useLoyaltyPoints();
   const userPoints = loyaltyResponse?.data?.points ?? 0;
 
-  const subtotal = getCartTotal();
-  const vatAmount = subtotal * VAT_RATE;
-
-  const getLoyaltyDiscount = () => {
-    if (!applyPoints || userPoints === 0 || !authData?.isAuthenticated)
-      return 0;
-    const maxDiscountFromPoints = subtotal * 0.5;
-    const maxDiscountFromBalance = userPoints / POINTS_TO_CASH_RATE;
-    return Math.min(maxDiscountFromPoints, maxDiscountFromBalance);
-  };
-
-  const loyaltyDiscount = getLoyaltyDiscount();
-  const pointsToUse = Math.floor(loyaltyDiscount * POINTS_TO_CASH_RATE);
-  const totalAmount = subtotal + vatAmount - loyaltyDiscount;
+  // Same maths the server uses, so the totals here match the checkout page
+  // and the amount that is finally charged.
+  const loyalty = calculateLoyaltyDiscount({
+    subtotal: getCartTotal(),
+    availablePoints: userPoints,
+    apply: applyPoints && !!authData?.isAuthenticated,
+  });
+  const { subtotal, vatAmount, loyaltyDiscountAmount, totalAmount } =
+    calculateOrderTotals({
+      subtotal: getCartTotal(),
+      loyaltyDiscountAmount: loyalty.discountAmount,
+    });
+  const loyaltyDiscount = loyaltyDiscountAmount;
+  const pointsToUse = loyalty.pointsUsed;
 
   const orderData = {
     orderType,
@@ -362,7 +367,7 @@ export const CheckoutForm = () => {
           </span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-gray-600">VAT (13%)</span>
+          <span className="text-gray-600">VAT ({Math.round(VAT_RATE * 100)}%)</span>
           <span className="font-medium text-gray-900">
             {formatCurrency(vatAmount)}
           </span>
@@ -397,10 +402,10 @@ export const CheckoutForm = () => {
             <div className="flex justify-between text-xs">
               <span className="text-gray-500 flex items-center gap-1">
                 <span className="text-amber-500">⭐</span>
-                Points you'll earn on this order:
+                Points you&apos;ll earn on this order:
               </span>
               <span className="font-medium text-amber-600">
-                {Math.floor(totalAmount)} points
+                {pointsEarnedFor(totalAmount)} points
               </span>
             </div>
           </div>

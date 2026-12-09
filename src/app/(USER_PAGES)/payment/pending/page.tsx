@@ -15,9 +15,14 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/formatters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { toast } from "sonner";
+
+const STATUS_CHECK_INTERVAL_MS = 3000;
+const MAX_STATUS_CHECKS = 20; // 20 checks * 3 seconds = 60 seconds
 
 export default function PaymentPendingPage() {
   return (
@@ -35,7 +40,7 @@ interface PaymentPendingData {
   transactionId?: string;
   initiatedAt: string;
   expiresAt?: string;
-  status: "PENDING" | "PROCESSING" | "VERIFYING";
+  status: "PENDING" | "SUCCESS" | "FAILED";
 }
 
 function PaymentPendingPageContent() {
@@ -47,77 +52,71 @@ function PaymentPendingPageContent() {
   const [timeRemaining, setTimeRemaining] = useState<string>("");
   const [isVerifying, setIsVerifying] = useState(false);
 
-  useEffect(() => {
-    const pidx = searchParams.get("pidx");
-    const orderId = searchParams.get("orderId");
+  const cleanParam = (value: string | null) =>
+    value && value !== "null" && value !== "undefined" ? value : null;
+  const pidx = cleanParam(searchParams.get("pidx"));
+  const orderId = cleanParam(searchParams.get("orderId"));
 
+  // Check the payment every few seconds until it succeeds, fails or we give up.
+  useEffect(() => {
     if (!pidx && !orderId) {
       setIsLoading(false);
       return;
     }
 
-    const fetchPaymentStatus = async () => {
+    const params = new URLSearchParams();
+    if (pidx) params.set("pidx", pidx);
+    if (orderId) params.set("orderId", orderId);
+
+    let cancelled = false;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const checkStatus = async () => {
       try {
-        const response = await fetch(
-          `/api/payment/status?pidx=${pidx}&orderId=${orderId}`,
-        );
-        const data = await response.json();
+        const response = await fetch(`/api/payment/status?${params}`);
+        const body = await response.json().catch(() => null);
 
-        if (data.success) {
-          setPaymentData(data.data);
+        if (cancelled) return;
 
-          // Start polling if status is pending
-          if (data.data.status === "PENDING") {
-            startPolling(pidx, orderId);
+        if (response.ok && body?.success) {
+          const data: PaymentPendingData = body.data;
+          setPaymentData(data);
+
+          if (data.status === "SUCCESS") {
+            window.location.replace(`/payment/success?orderId=${data.orderId}`);
+            return;
+          }
+          if (data.status === "FAILED") {
+            window.location.replace(`/payment/failed?orderId=${data.orderId}`);
+            return;
           }
         }
       } catch (error) {
-        console.log("Error fetching payment status:", error);
+        console.error("Error fetching payment status:", error);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
+      }
+
+      attempts++;
+      if (!cancelled && attempts < MAX_STATUS_CHECKS) {
+        timer = setTimeout(checkStatus, STATUS_CHECK_INTERVAL_MS);
       }
     };
 
-    fetchPaymentStatus();
-  }, [searchParams]);
+    checkStatus();
 
-  const startPolling = (pidx: string | null, orderId: string | null) => {
-    let attempts = 0;
-    const maxAttempts = 20; // 20 attempts * 3 seconds = 60 seconds
-
-    const interval = setInterval(async () => {
-      attempts++;
-
-      try {
-        const response = await fetch(
-          `/api/payment/status?pidx=${pidx}&orderId=${orderId}`,
-        );
-        const data = await response.json();
-
-        if (data.success && data.data.status !== "PENDING") {
-          clearInterval(interval);
-          if (data.data.status === "SUCCESS") {
-            window.location.href = `/payment/success?orderId=${orderId}`;
-          } else if (data.data.status === "FAILED") {
-            window.location.href = `/payment/failed?orderId=${orderId}`;
-          }
-        }
-
-        if (attempts >= maxAttempts) {
-          clearInterval(interval);
-        }
-      } catch (error) {
-        console.log("Polling error:", error);
-      }
-    }, 3000);
-
-    return () => clearInterval(interval);
-  };
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [pidx, orderId]);
 
   useEffect(() => {
-    if (paymentData?.expiresAt) {
+    const expiresAt = paymentData?.expiresAt;
+    if (expiresAt) {
       const updateTimeRemaining = () => {
-        const expiry = new Date(paymentData.expiresAt as any);
+        const expiry = new Date(expiresAt);
         const now = new Date();
         const diff = expiry.getTime() - now.getTime();
 
@@ -138,22 +137,32 @@ function PaymentPendingPageContent() {
   }, [paymentData]);
 
   const handleVerifyManually = async () => {
+    if (!paymentData) return;
     setIsVerifying(true);
     try {
       const response = await fetch(
-        `/api/payment/verify?orderId=${paymentData?.orderId}`,
+        `/api/payment/verify?orderId=${paymentData.orderId}`,
       );
-      const data = await response.json();
+      const body = await response.json().catch(() => null);
 
-      if (data.success && data.data.status === "SUCCESS") {
-        window.location.href = `/payment/success?orderId=${paymentData?.orderId}`;
-      } else if (data.data.status === "FAILED") {
-        window.location.href = `/payment/failed?orderId=${paymentData?.orderId}`;
-      } else {
-        alert("Payment still processing. Please wait a moment.");
+      if (!response.ok || !body?.success) {
+        toast.error("Couldn't verify the payment. Please try again shortly.");
+        return;
       }
-    } catch (error) {
-      alert("Failed to verify payment. Please check your order status later.");
+
+      if (body.data.status === "SUCCESS") {
+        window.location.replace(
+          `/payment/success?orderId=${paymentData.orderId}`,
+        );
+      } else if (body.data.status === "FAILED") {
+        window.location.replace(
+          `/payment/failed?orderId=${paymentData.orderId}`,
+        );
+      } else {
+        toast.info("Payment is still processing. Please wait a moment.");
+      }
+    } catch {
+      toast.error("Failed to verify payment. Please check your orders later.");
     } finally {
       setIsVerifying(false);
     }
@@ -173,10 +182,10 @@ function PaymentPendingPageContent() {
               No Payment Information
             </h2>
             <p className="text-gray-600 mb-6">
-              We couldn't find any pending payment details.
+              We couldn&apos;t find any pending payment details.
             </p>
             <Link href="/orders">
-              <Button className="bg-amber-500 hover:bg-amber-600 text-white">
+              <Button className="h-12 rounded-xl bg-amber-500 px-6 text-white hover:bg-amber-600">
                 View My Orders
               </Button>
             </Link>
@@ -238,9 +247,7 @@ function PaymentPendingPageContent() {
               <CardContent className="p-5 text-center">
                 <Loader2 className="w-8 h-8 text-amber-600 animate-spin mx-auto mb-3" />
                 <p className="text-amber-800 font-medium">
-                  {paymentData.status === "PROCESSING"
-                    ? "Processing your payment..."
-                    : "Waiting for payment confirmation..."}
+                  Waiting for payment confirmation...
                 </p>
                 {timeRemaining && (
                   <p className="text-amber-700 text-sm mt-2">
@@ -266,7 +273,7 @@ function PaymentPendingPageContent() {
                 <div className="flex justify-between">
                   <span className="text-gray-600">Amount</span>
                   <span className="font-medium">
-                    Rs {paymentData.amount.toLocaleString()}
+                    {formatCurrency(paymentData.amount)}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -296,7 +303,7 @@ function PaymentPendingPageContent() {
             <div className="mb-6">
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-amber-500" />
-                What's happening?
+                What&apos;s happening?
               </h3>
               <div className="space-y-3">
                 <div className="p-3 bg-gray-50 rounded-lg">
@@ -313,7 +320,7 @@ function PaymentPendingPageContent() {
                 </div>
                 <div className="p-3 bg-gray-50 rounded-lg">
                   <p className="text-sm text-gray-700">
-                    3. We'll automatically confirm your payment once completed
+                    3. We&apos;ll automatically confirm your payment once completed
                   </p>
                 </div>
               </div>
@@ -324,7 +331,7 @@ function PaymentPendingPageContent() {
               <Button
                 onClick={handleVerifyManually}
                 disabled={isVerifying}
-                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white"
+                className="h-12 flex-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600"
               >
                 {isVerifying ? (
                   <>
@@ -341,7 +348,7 @@ function PaymentPendingPageContent() {
               <Link href="/orders" className="flex-1">
                 <Button
                   variant="outline"
-                  className="w-full border-gray-200 text-gray-700 hover:bg-gray-50"
+                  className="h-12 w-full rounded-xl border-gray-200 text-gray-700 hover:bg-gray-50"
                 >
                   View Orders
                   <ArrowRight className="w-4 h-4 ml-2" />

@@ -9,6 +9,16 @@ import {
   UpdateOrderStatusParams,
 } from "@/types/orders";
 import { ApiResponse } from "@/types/response";
+import { apiFetch } from "./http";
+
+type FilterValue = string | string[] | undefined;
+
+/** Accepts a single value or a list and serialises it as `a,b,c`. */
+const joinFilter = (value: FilterValue): string | undefined => {
+  if (!value) return undefined;
+  if (Array.isArray(value)) return value.length > 0 ? value.join(",") : undefined;
+  return value;
+};
 
 export const ordersApis = {
   async getOrders({
@@ -27,82 +37,41 @@ export const ordersApis = {
       limit: limit.toString(),
     });
 
-    if (search) params.set("search", search);
+    const optional: Record<string, string | undefined> = {
+      search,
+      status: joinFilter(status),
+      paymentStatus: joinFilter(paymentStatus),
+      orderType: joinFilter(orderType),
+      startDate,
+      endDate,
+      userId,
+    };
 
-    // Handle array parameters
-    if (status) {
-      if (Array.isArray(status)) {
-        if (status.length > 0) params.set("status", status.join(","));
-      } else {
-        params.set("status", status);
-      }
+    for (const [key, value] of Object.entries(optional)) {
+      if (value) params.set(key, value);
     }
 
-    if (paymentStatus) {
-      if (Array.isArray(paymentStatus)) {
-        if (paymentStatus.length > 0)
-          params.set("paymentStatus", paymentStatus.join(","));
-      } else {
-        params.set("paymentStatus", paymentStatus);
-      }
-    }
-
-    if (orderType) {
-      if (Array.isArray(orderType)) {
-        if (orderType.length > 0) params.set("orderType", orderType.join(","));
-      } else {
-        params.set("orderType", orderType);
-      }
-    }
-
-    if (startDate) params.set("startDate", startDate);
-    if (endDate) params.set("endDate", endDate);
-    if (userId) params.set("userId", userId);
-
-    const response = await fetch(`/api/orders?${params.toString()}`);
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({
-        message: "Failed to fetch orders",
-      }));
-      throw new Error(
-        error.message || `HTTP ${response.status}: Failed to fetch orders`,
-      );
-    }
-
-    return response.json();
+    return apiFetch<OrdersResponse>(
+      `/api/orders?${params.toString()}`,
+      {},
+      "Failed to fetch orders",
+    );
   },
 
   async getOrdersById(id: string): Promise<ApiResponse<OrderDetail>> {
-    const response = await fetch(`/api/orders/${id}`);
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({
-        message: "Failed to fetch order details",
-      }));
-      throw new Error(
-        errorData.message ||
-          `HTTP ${response.status}: Failed to fetch order details`,
-      );
-    }
-
-    return response.json();
+    return apiFetch<ApiResponse<OrderDetail>>(
+      `/api/orders/${id}`,
+      {},
+      "Failed to fetch order details",
+    );
   },
 
   async placeOrder(orderData: PlaceOrderRequest): Promise<PlaceOrderResponse> {
-    const response = await fetch("/api/orders/place", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(orderData),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || "Failed to place order");
-    }
-
-    return response.json();
+    return apiFetch<PlaceOrderResponse>(
+      "/api/orders/place",
+      { method: "POST", json: orderData },
+      "Failed to place order",
+    );
   },
 
   async updateOrderStatus({
@@ -110,38 +79,21 @@ export const ordersApis = {
     status,
     cancellationReason,
   }: UpdateOrderStatusParams): Promise<OrderResponse> {
-    const response = await fetch("/api/orders/status", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ id, status, cancellationReason }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || "Failed to update order status");
-    }
-
-    return response.json();
+    return apiFetch<OrderResponse>(
+      "/api/orders/status",
+      { method: "PATCH", json: { id, status, cancellationReason } },
+      "Failed to update order status",
+    );
   },
+
   async updateOrderPaymentStatus({
     id,
     paymentMethod,
   }: UpdateOrderPaymentStatusParams): Promise<OrderResponse> {
-    const response = await fetch("/api/orders/payment", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ id, paymentMethod }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || "Failed to update order status");
-    }
-
-    return response.json();
+    return apiFetch<OrderResponse>(
+      "/api/orders/payment",
+      { method: "PATCH", json: { id, paymentMethod } },
+      "Failed to update payment status",
+    );
   },
 };

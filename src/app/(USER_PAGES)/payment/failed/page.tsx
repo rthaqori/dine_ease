@@ -1,77 +1,3 @@
-// "use client";
-
-// import { useSearchParams } from "next/navigation";
-// import Link from "next/link";
-
-// export default function PaymentFailedPage() {
-//   const searchParams = useSearchParams();
-//   const reason = searchParams.get("reason");
-//   const status = searchParams.get("status");
-//   const orderId = searchParams.get("orderId");
-
-//   const getErrorMessage = () => {
-//     if (status === "User canceled" || reason === "cancelled") {
-//       return "You cancelled the payment";
-//     }
-//     if (status === "Expired") {
-//       return "Payment link has expired (60 minute limit)";
-//     }
-//     if (reason === "invalid_callback") {
-//       return "Invalid payment callback received";
-//     }
-//     return "Your payment could not be processed";
-//   };
-
-//   return (
-//     <div className="min-h-screen bg-gray-50 py-12">
-//       <div className="max-w-md mx-auto bg-white rounded-xl shadow-lg p-8">
-//         <div className="text-center mb-8">
-//           <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-//             <svg
-//               className="w-10 h-10 text-red-500"
-//               fill="none"
-//               stroke="currentColor"
-//               viewBox="0 0 24 24"
-//             >
-//               <path
-//                 strokeLinecap="round"
-//                 strokeLinejoin="round"
-//                 strokeWidth="2"
-//                 d="M6 18L18 6M6 6l12 12"
-//               ></path>
-//             </svg>
-//           </div>
-//           <h1 className="text-3xl font-bold text-red-600 mb-2">
-//             Payment Failed
-//           </h1>
-//           <p className="text-gray-600">{getErrorMessage()}</p>
-//         </div>
-
-//         {orderId && (
-//           <div className="bg-gray-50 rounded-lg p-4 mb-8 text-center">
-//             <span className="text-gray-600">Order ID: </span>
-//             <span className="font-mono font-medium">{orderId}</span>
-//           </div>
-//         )}
-
-//         <div className="flex gap-4">
-//           <Link href="/payment" className="flex-1">
-//             <button className="w-full bg-purple-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-purple-700">
-//               Try Again
-//             </button>
-//           </Link>
-//           <Link href="/" className="flex-1">
-//             <button className="w-full bg-gray-200 text-gray-800 py-3 px-4 rounded-lg font-semibold hover:bg-gray-300">
-//               Go Home
-//             </button>
-//           </Link>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
-
-// app/payment/failed/page.tsx
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
@@ -89,6 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/formatters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -99,6 +26,16 @@ export default function PaymentFailedPage() {
     </Suspense>
   );
 }
+
+const FAILURE_MESSAGES: Record<string, string> = {
+  cancelled: "You cancelled the payment.",
+  expired: "The payment link expired. Please start the payment again.",
+  amount_mismatch:
+    "The amount paid didn't match your order, so it wasn't accepted.",
+  verification_failed: "We couldn't verify this payment with the provider.",
+  invalid_callback: "We received an invalid response from the payment provider.",
+  server_error: "We couldn't confirm the payment. Please try again.",
+};
 
 interface PaymentFailedData {
   orderId?: string;
@@ -120,53 +57,74 @@ function PaymentFailedPageContent() {
   useEffect(() => {
     const pidx = searchParams.get("pidx");
     const orderId = searchParams.get("orderId");
-    const errorMsg = searchParams.get("error");
+    const reason = searchParams.get("reason");
+    const message =
+      searchParams.get("error") ||
+      (reason && FAILURE_MESSAGES[reason]) ||
+      "Payment was not completed successfully.";
 
-    // Fetch payment failure details
+    let cancelled = false;
+
     const fetchPaymentDetails = async () => {
       try {
-        if (pidx) {
-          const response = await fetch(`/api/payment/verify?pidx=${pidx}`);
-          const data = await response.json();
+        if (!pidx && !orderId) {
+          setPaymentData({ errorMessage: message });
+          return;
+        }
+
+        const params = new URLSearchParams();
+        if (pidx) params.set("pidx", pidx);
+        if (orderId) params.set("orderId", orderId);
+
+        const response = await fetch(`/api/payment/verify?${params}`);
+        const body = await response.json().catch(() => null);
+
+        if (cancelled) return;
+
+        if (response.ok && body?.success) {
+          // The payment may have gone through after all.
+          if (body.data.status === "SUCCESS") {
+            window.location.replace(
+              `/payment/success?orderId=${body.data.orderId}`,
+            );
+            return;
+          }
+
           setPaymentData({
-            ...data.data,
-            errorMessage:
-              errorMsg ||
-              data.message ||
-              "Payment was not completed successfully.",
-          });
-        } else if (orderId) {
-          const response = await fetch(`/api/orders/${orderId}`);
-          const data = await response.json();
-          setPaymentData({
-            orderId: data.data.id,
-            orderNumber: data.data.orderNumber,
-            amount: data.data.finalAmount,
-            errorMessage: errorMsg || "Payment failed. Please try again.",
+            ...body.data,
+            errorCode: reason ?? body.data.errorCode,
+            errorMessage: message,
           });
         } else {
           setPaymentData({
-            errorMessage:
-              errorMsg || "Unable to process payment. Please try again.",
+            orderId: orderId ?? undefined,
+            errorMessage: message,
           });
         }
-      } catch (error) {
-        setPaymentData({
-          errorMessage: "Something went wrong. Please contact support.",
-        });
+      } catch {
+        if (!cancelled) {
+          setPaymentData({
+            errorMessage: "Something went wrong. Please contact support.",
+          });
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     fetchPaymentDetails();
+
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
+  // Paying again re-uses the same order and keeps the cart untouched.
   const handleRetry = () => {
     if (paymentData?.retryUrl) {
       window.location.href = paymentData.retryUrl;
     } else if (paymentData?.orderId) {
-      window.location.href = `/checkout?orderId=${paymentData.orderId}`;
+      window.location.href = `/payment?orderId=${paymentData.orderId}`;
     } else {
       window.location.href = "/cart";
     }
@@ -189,7 +147,7 @@ function PaymentFailedPageContent() {
               Payment Failed
             </h1>
             <p className="text-white/90 text-sm">
-              We couldn't process your payment
+              We couldn&apos;t process your payment
             </p>
           </div>
 
@@ -255,7 +213,7 @@ function PaymentFailedPageContent() {
                     <div className="flex justify-between">
                       <span className="text-gray-600">Amount</span>
                       <span className="font-medium">
-                        Rs {paymentData.amount.toLocaleString()}
+                        {formatCurrency(paymentData.amount)}
                       </span>
                     </div>
                   )}
@@ -306,7 +264,7 @@ function PaymentFailedPageContent() {
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
                 onClick={handleRetry}
-                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white"
+                className="h-12 flex-1 rounded-xl bg-amber-500 text-white hover:bg-amber-600"
               >
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Try Again
@@ -314,7 +272,7 @@ function PaymentFailedPageContent() {
               <Link href="/cart" className="flex-1">
                 <Button
                   variant="outline"
-                  className="w-full border-gray-200 text-gray-700 hover:bg-gray-50"
+                  className="h-12 w-full rounded-xl border-gray-200 text-gray-700 hover:bg-gray-50"
                 >
                   Back to Cart
                 </Button>

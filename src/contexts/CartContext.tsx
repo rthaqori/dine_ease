@@ -8,6 +8,7 @@ import {
 import { cartApi } from "@/lib/api/cart";
 import { Cart, CartItem, CartApiResponse } from "@/types/cart";
 import { toast } from "sonner";
+import { cartKeys } from "@/lib/query-keys";
 
 interface CartContextType {
   cart: Cart | null;
@@ -66,7 +67,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     error,
     refetch,
   } = useQuery({
-    queryKey: ["cart"],
+    queryKey: cartKeys.all,
     queryFn: async () => {
       const response = await cartApi.getCart();
       if (!response.success) {
@@ -115,7 +116,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     },
     onSuccess: (response, variables) => {
       if (response.success) {
-        queryClient.setQueryData(["cart"], response.data);
+        queryClient.setQueryData(cartKeys.all, response.data);
         // Use server message or fallback
         toast.success(response.message || "Item added to cart");
       } else {
@@ -137,7 +138,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     },
     onSuccess: (response, variables) => {
       if (response.success) {
-        queryClient.setQueryData(["cart"], response.data);
+        queryClient.setQueryData(cartKeys.all, response.data);
         //  Use server message or fallback
         toast.success(
           response.message ||
@@ -165,7 +166,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     onSuccess: (response, menuItemId) => {
       if (response.success) {
         // Update cache manually for better UX
-        queryClient.setQueryData(["cart"], (oldData: Cart | null) => {
+        queryClient.setQueryData(cartKeys.all, (oldData: Cart | null) => {
           if (!oldData) return oldData;
 
           return {
@@ -196,7 +197,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     },
     onSuccess: (response) => {
       if (response.success) {
-        queryClient.setQueryData(["cart"], null);
+        queryClient.setQueryData(cartKeys.all, null);
         //  Use server message or fallback
         toast.success(response.message || "Cart cleared");
       } else {

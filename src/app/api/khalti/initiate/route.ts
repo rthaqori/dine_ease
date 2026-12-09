@@ -1,250 +1,151 @@
 import db from "@/lib/db";
-import { OrderItem } from "@/types/orders";
+import { Prisma } from "@/generated/client";
+import { getUser } from "@/data/user";
+import { KHALTI_INITIATE_URL } from "@/lib/khalti";
 import { NextResponse } from "next/server";
 
-interface KhaltiProductDetail {
-  identity: string;
-  name: string;
-  total_price: number;
-  quantity: number;
-  unit_price: number;
-}
+const MIN_AMOUNT_PAISA = 1000; // Khalti minimum: Rs. 10
 
-function buildKhaltiProductDetails(items: OrderItem[]): KhaltiProductDetail[] {
-  return items.map((item) => ({
-    identity: item.menuItemId,
-    name: item.menuItem.name,
-    quantity: item.quantity,
-    unit_price: Math.round(item.unitPrice * 100),
-    total_price: Math.round(item.totalPrice * 100),
-  }));
-}
+const errorResponse = (
+  detail: string,
+  status: number,
+  error_key = "validation_error",
+) => NextResponse.json({ success: false, error_key, detail }, { status });
 
 export async function POST(req: Request) {
-  console.log("🚀 Khalti payment initiation started");
-  console.log("Step 1: Starting...");
-
   try {
-    // 1. Parse request body
-    console.log("Step 2: Parsing request body...");
-    const body = await req.json();
-    console.log("📦 Request body:", body);
+    // 1. Authenticate and validate input
+    const session = await getUser();
+    if (!session?.id) {
+      return errorResponse("Please log in to continue", 401, "unauthorized");
+    }
 
-    const { orderId } = body;
+    const body = await req.json().catch(() => null);
+    const orderId = typeof body?.orderId === "string" ? body.orderId : "";
 
     if (!orderId) {
-      console.log("❌ Step 2.1: Order ID missing");
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Order ID missing",
-        },
-        { status: 400 },
-      );
+      return errorResponse("Order ID missing", 400);
     }
-    console.log(" Step 2.2: Order ID present:", orderId);
 
-    // 2. Fetch order with details
-    console.log("Step 3: Fetching order from database...");
+    // 2. Load the order and make sure it can be paid
     const order = await db.order.findUnique({
       where: { id: orderId },
       include: {
         user: true,
-        items: {
-          include: {
-            menuItem: true,
-          },
-        },
+        items: { include: { menuItem: true } },
       },
     });
 
-    console.log("Step 3.1: Database query completed");
-
-    if (!order) {
-      console.log("❌ Step 3.2: Order not found in database");
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Order not found",
-        },
-        { status: 400 },
-      );
+    // Same response for "missing" and "not yours" so ids can't be probed.
+    if (!order || order.userId !== session.id) {
+      return errorResponse("Order not found", 404, "not_found");
     }
 
-    // Should check if order can accept payment
     if (order.paymentStatus === "PAID") {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Order already paid",
-        },
-        { status: 400 },
-      );
+      return errorResponse("Order already paid", 400);
     }
 
     if (order.status === "CANCELLED" || order.status === "COMPLETED") {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Order is ${order.status.toLowerCase()}`,
-        },
-        { status: 400 },
+      return errorResponse(`Order is ${order.status.toLowerCase()}`, 400);
+    }
+
+    if (order.paymentMethod === "COD") {
+      return errorResponse("This order is paid on delivery", 400);
+    }
+
+    const secretKey = process.env.KHALTI_SECRET_KEY;
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (!secretKey || !baseUrl) {
+      console.error("Khalti is not configured (KHALTI_SECRET_KEY / NEXT_PUBLIC_APP_URL)");
+      return errorResponse(
+        "Online payment is not available right now",
+        500,
+        "configuration_error",
       );
     }
 
-    console.log(" Step 3.3: Order found:", {
-      orderNumber: order.orderNumber,
-      finalAmount: order.finalAmount,
-      status: order.status,
-      paymentStatus: order.paymentStatus,
-      itemCount: order.items?.length,
-    });
-
-    // Check if payment already exists and is completed
-    console.log("Step 4: Checking existing payments...");
-    const existingPayment = await db.payment.findFirst({
+    // 3. Reuse a payment link that is still valid instead of creating a new one
+    const openPayment = await db.payment.findFirst({
       where: {
         orderId,
-        status: "PAID",
+        paymentMethod: "KHALTI",
+        status: "PENDING",
+        transactionId: { not: null },
       },
+      orderBy: { createdAt: "desc" },
     });
 
-    if (existingPayment) {
-      console.log("❌ Step 4.1: Order already paid:", existingPayment);
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Order already paid",
-        },
-        { status: 400 },
-      );
+    const openGateway = openPayment?.gatewayResponse as {
+      payment_url?: string;
+      expires_at?: string;
+      expires_in?: number;
+    } | null;
+
+    if (
+      openPayment?.transactionId &&
+      openGateway?.payment_url &&
+      openGateway.expires_at &&
+      new Date(openGateway.expires_at).getTime() > Date.now() + 60_000
+    ) {
+      return NextResponse.json({
+        success: true,
+        pidx: openPayment.transactionId,
+        payment_url: openGateway.payment_url,
+        expires_at: openGateway.expires_at,
+        expires_in: openGateway.expires_in ?? 0,
+        order_id: order.id,
+        order_number: order.orderNumber,
+      });
     }
 
-    console.log(" Step 4.2: No existing paid payment found");
+    // 4. Build the Khalti request (amounts are in paisa)
+    const amountInPaisa = Math.round(order.finalAmount * 100);
 
-    // 3. Check secret key
-    console.log("Step 5: Checking KHALTI_SECRET_KEY...");
-    const secretKey = process.env.KHALTI_SECRET_KEY;
-    if (!secretKey) {
-      console.log("❌ Step 5.1: KHALTI_SECRET_KEY not found");
-      return NextResponse.json(
-        {
-          success: false,
-          error_key: "configuration_error",
-          detail: "Khalti secret key not configured",
-        },
-        { status: 500 },
-      );
+    if (amountInPaisa < MIN_AMOUNT_PAISA) {
+      return errorResponse("Amount must be at least NPR 10", 400);
     }
-    console.log(
-      " Step 5.2: KHALTI_SECRET_KEY found (length:",
-      secretKey.length,
-      ")",
-    );
 
-    // 4. Convert amount to paisa
-    console.log("Step 6: Converting amount to paisa...");
-    const amountInPaisa = Math.round(Number(order.finalAmount) * 100);
-    console.log("💰 Amount in NPR:", order.finalAmount);
-    console.log("💰 Amount in paisa:", amountInPaisa);
-
-    // Validate minimum amount (Rs 10 = 1000 paisa)
-    if (amountInPaisa < 1000) {
-      console.log("❌ Step 6.1: Amount too low:", amountInPaisa);
-      return NextResponse.json(
-        {
-          success: false,
-          error_key: "validation_error",
-          detail: "Amount must be at least NPR 10 (1000 paisa)",
-        },
-        { status: 400 },
-      );
-    }
-    console.log(" Step 6.2: Amount validation passed");
-
-    // 5. Build request payload
-    console.log("Step 7: Building Khalti payload...");
-
-    const amount_breakdown = [
-      {
-        label: "Subtotal",
-        amount: Math.round(order.totalAmount * 100),
-      },
-      {
-        label: "Tax",
-        amount: Math.round(order.taxAmount * 100),
-      },
+    const amountBreakdown = [
+      { label: "Subtotal", amount: Math.round(order.totalAmount * 100) },
+      { label: "Tax", amount: Math.round(order.taxAmount * 100) },
     ];
 
     if (order.discountAmount > 0) {
-      amount_breakdown.push({
+      amountBreakdown.push({
         label: "Discount",
         amount: -Math.round(order.discountAmount * 100),
       });
     }
 
-    const customer_info = order.user
-      ? {
-          name: order.user.name || "Customer",
-          email: order.user.email,
-          phone: order.user.phone || "",
-        }
-      : undefined;
-
-    const product_details = buildKhaltiProductDetails(order.items || []);
-
-    const merchant_extra = {
-      tableNumber: order.tableNumber,
-      orderType: order.orderType,
-      itemCount: order.items?.length || 0,
-      specialInstructions: order.specialInstructions,
-    };
-
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
-    if (!baseUrl) {
-      throw new Error("NEXT_PUBLIC_APP_URL is not configured");
-    }
-
     const khaltiPayload = {
-      return_url: `${baseUrl}/api/khalti/verify?orderId=${orderId}`,
+      return_url: `${baseUrl}/api/khalti/verify?orderId=${order.id}`,
       website_url: baseUrl,
       amount: amountInPaisa,
-      purchase_order_id: orderId,
+      purchase_order_id: order.id,
       purchase_order_name: `Order #${order.orderNumber}`,
-      ...(customer_info && { customer_info }),
-      ...(amount_breakdown.length > 0 && { amount_breakdown }),
-      ...(product_details.length > 0 && { product_details }),
-      merchant_extra,
+      customer_info: {
+        name: order.user.name || "Customer",
+        email: order.user.email,
+        phone: order.user.phone || "",
+      },
+      amount_breakdown: amountBreakdown,
+      product_details: order.items.map((item) => ({
+        identity: item.menuItemId,
+        name: item.menuItem.name,
+        quantity: item.quantity,
+        unit_price: Math.round(item.unitPrice * 100),
+        total_price: Math.round(item.totalPrice * 100),
+      })),
+      merchant_extra: {
+        tableNumber: order.tableNumber,
+        orderType: order.orderType,
+        itemCount: order.items.length,
+        specialInstructions: order.specialInstructions,
+      },
     };
 
-    console.log("📤 Khalti payload prepared");
-    console.log("Payload structure:", {
-      hasReturnUrl: !!khaltiPayload.return_url,
-      hasWebsiteUrl: !!khaltiPayload.website_url,
-      amount: khaltiPayload.amount,
-      hasCustomerInfo: !!khaltiPayload.customer_info,
-      hasAmountBreakdown: !!khaltiPayload.amount_breakdown,
-      hasProductDetails: !!khaltiPayload.product_details,
-    });
-
-    // 6. Use environment-specific API URL
-    console.log("Step 8: Determining Khalti API URL...");
-    const isProduction = process.env.NODE_ENV === "production";
-    const khaltiApiUrl = isProduction
-      ? "https://khalti.com/api/v2/epayment/initiate/"
-      : "https://dev.khalti.com/api/v2/epayment/initiate/";
-
-    console.log("🌐 Khalti API URL:", khaltiApiUrl);
-    console.log("Environment:", isProduction ? "production" : "development");
-
-    // 7. Make API call to Khalti
-    console.log("Step 9: Making API call to Khalti...");
-    console.log("Request headers:", {
-      Authorization: `Key ${secretKey.substring(0, 10)}...`,
-      "Content-Type": "application/json",
-    });
-
-    const response = await fetch(khaltiApiUrl, {
+    // 5. Call Khalti
+    const response = await fetch(KHALTI_INITIATE_URL, {
       method: "POST",
       headers: {
         Authorization: `Key ${secretKey}`,
@@ -253,66 +154,38 @@ export async function POST(req: Request) {
       body: JSON.stringify(khaltiPayload),
     });
 
-    console.log("Step 9.1: Khalti API response status:", response.status);
-    console.log(
-      "Step 9.2: Khalti API response headers:",
-      Object.fromEntries(response.headers.entries()),
-    );
+    const data = await response.json().catch(() => null);
 
-    // 8. Get response
-    const responseText = await response.text();
-    console.log("📥 Khalti raw response length:", responseText.length);
-    console.log("📥 Khalti raw response:", responseText);
-
-    // 9. Handle non-OK responses
-    if (!response.ok) {
-      let errorData;
-      try {
-        errorData = JSON.parse(responseText);
-      } catch {
-        errorData = { detail: responseText };
-      }
-
-      console.log("❌ Step 9.3: Khalti API error:", errorData);
-
+    if (!response.ok || !data?.pidx) {
+      console.error("Khalti initiation failed:", response.status, data);
       return NextResponse.json(
         {
           success: false,
-          error_key: errorData.error_key || "api_error",
-          detail: errorData.detail || "Khalti API error",
-          status_code: response.status,
+          error_key: data?.error_key || "api_error",
+          detail: data?.detail || "Khalti could not start the payment",
         },
-        { status: response.status },
+        { status: response.ok ? 502 : response.status },
       );
     }
 
-    // 10. Parse success response
-    console.log("Step 10: Parsing success response...");
-    const data = JSON.parse(responseText);
-    console.log(" Khalti success response:", data);
-
-    // 11. Store payment initiation in database
-    console.log("Step 11: Storing payment in database...");
-    try {
-      const payment = await db.payment.create({
+    // 6. Remember the attempt and make sure the order shows Khalti
+    await db.$transaction([
+      db.payment.create({
         data: {
           orderId: order.id,
           amount: order.finalAmount,
           paymentMethod: "KHALTI",
           status: "PENDING",
           transactionId: data.pidx,
-          gatewayResponse: data,
+          gatewayResponse: data as Prisma.InputJsonValue,
         },
-      });
-      console.log("Payment record created:", payment.id);
-    } catch (dbError) {
-      console.log("❌ Step 11.1: Database error:", dbError);
-      // Continue even if DB save fails? Probably not
-      throw dbError;
-    }
+      }),
+      db.order.update({
+        where: { id: order.id },
+        data: { paymentMethod: "KHALTI" },
+      }),
+    ]);
 
-    // 12. Return payment details
-    console.log("Step 12: Returning success response");
     return NextResponse.json({
       success: true,
       pidx: data.pidx,
@@ -323,62 +196,11 @@ export async function POST(req: Request) {
       order_number: order.orderNumber,
     });
   } catch (error) {
-    console.log("💥 Server error at step:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error_key: "server_error",
-        detail:
-          error instanceof Error ? error.message : "Internal server error",
-      },
-      { status: 500 },
+    console.error("Khalti initiation error:", error);
+    return errorResponse(
+      "Unable to start the payment. Please try again.",
+      500,
+      "server_error",
     );
   }
-}
-
-// GET endpoint for testing
-export async function GET() {
-  const secretKey = process.env.KHALTI_SECRET_KEY;
-
-  return NextResponse.json({
-    service: "Khalti Payment API",
-    version: "v2",
-    endpoints: {
-      initiate: "/api/khalti/initiate (POST)",
-      verify: "/api/khalti/verify (GET)",
-      lookup: "/api/khalti/lookup (POST)",
-    },
-    configuration: {
-      secretKeyExists: !!secretKey,
-      secretKeyFormat: secretKey
-        ? {
-            prefix: secretKey.substring(0, 15),
-            isValid:
-              secretKey.startsWith("test_secret_key_") ||
-              secretKey.startsWith("live_secret_key_"),
-            length: secretKey.length,
-          }
-        : "Not configured",
-      apiUrl: "https://dev.khalti.com/api/v2",
-      documentation: "https://docs.khalti.com/khalti-epayment/",
-    },
-    testCredentials: {
-      khaltiIds: [
-        "9800000000",
-        "9800000001",
-        "9800000002",
-        "9800000003",
-        "9800000004",
-        "9800000005",
-      ],
-      mpin: "1111",
-      otp: "987654",
-    },
-    notes: [
-      "Use test_secret_key_ for sandbox",
-      "Amount must be in paisa (multiply NPR by 100)",
-      'Only status "Completed" should be treated as success',
-      "Payment link expires in 60 minutes",
-    ],
-  });
 }

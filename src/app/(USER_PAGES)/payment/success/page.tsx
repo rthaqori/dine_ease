@@ -23,6 +23,7 @@ import {
   Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/formatters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
@@ -171,7 +172,7 @@ function PaymentSuccessPageContent() {
               Please check your order status in your account.
             </p>
             <Link href="/orders">
-              <Button className="bg-amber-500 hover:bg-amber-600 text-white">
+              <Button className="h-12 rounded-xl bg-amber-500 px-6 text-white hover:bg-amber-600">
                 View My Orders
               </Button>
             </Link>
@@ -244,7 +245,7 @@ function PaymentSuccessPageContent() {
                   <div>
                     <p className="text-sm text-green-700 mb-1">Amount Paid</p>
                     <p className="text-3xl font-bold text-green-700">
-                      Rs {order.finalAmount.toLocaleString()}
+                      {formatCurrency(order.finalAmount)}
                     </p>
                   </div>
                   <div className="text-right">
@@ -383,7 +384,7 @@ function PaymentSuccessPageContent() {
                         )}
                       </div>
                       <p className="font-semibold text-gray-900">
-                        Rs {item.totalPrice}
+                        {formatCurrency(item.totalPrice)}
                       </p>
                     </div>
                   ))}
@@ -396,17 +397,17 @@ function PaymentSuccessPageContent() {
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Subtotal</span>
-                  <span>Rs {order.totalAmount}</span>
+                  <span>{formatCurrency(order.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Tax (13%)</span>
-                  <span>Rs {order.taxAmount}</span>
+                  <span>{formatCurrency(order.taxAmount)}</span>
                 </div>
                 {order.discountAmount > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">Discount</span>
                     <span className="text-green-600">
-                      -Rs {order.discountAmount}
+                      -{formatCurrency(order.discountAmount)}
                     </span>
                   </div>
                 )}
@@ -414,7 +415,7 @@ function PaymentSuccessPageContent() {
                 <div className="flex justify-between font-bold">
                   <span>Total Paid</span>
                   <span className="text-amber-600 text-lg">
-                    Rs {order.finalAmount}
+                    {formatCurrency(order.finalAmount)}
                   </span>
                 </div>
               </div>
@@ -423,7 +424,7 @@ function PaymentSuccessPageContent() {
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-3">
               <Link href={`/orders`} className="flex-1">
-                <Button className="w-full bg-amber-500 hover:bg-amber-600 text-white">
+                <Button className="h-12 w-full rounded-xl bg-amber-500 text-white hover:bg-amber-600">
                   View Order Details
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
@@ -431,7 +432,7 @@ function PaymentSuccessPageContent() {
               <Link href="/" className="flex-1">
                 <Button
                   variant="outline"
-                  className="w-full border-gray-200 text-gray-700 hover:bg-gray-50"
+                  className="h-12 w-full rounded-xl border-gray-200 text-gray-700 hover:bg-gray-50"
                 >
                   Continue Shopping
                 </Button>

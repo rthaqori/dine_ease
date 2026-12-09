@@ -173,7 +173,7 @@ export default function MenuItemsPageWaiter() {
   // Error state
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-amber-50 to-white flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[#f5f1ed] to-[#e8e3dd] flex items-center justify-center p-4">
         <div className="text-center">
           <div className="text-red-500 text-6xl mb-4">⚠️</div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">

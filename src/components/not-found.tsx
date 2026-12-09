@@ -1,8 +1,10 @@
+"use client";
+
 import Link from "next/link";
 
 export default function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 px-4">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#f5f1ed] to-[#e8e3dd] px-4">
       <div className="w-full max-w-2xl text-center">
         <div className="relative">
           {/* Animated 404 number */}
@@ -11,7 +13,7 @@ export default function NotFoundComponent() {
               404
             </div>
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className="animate-pulse bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-[180px] font-bold text-transparent md:text-[240px]">
+              <div className="animate-pulse bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-[180px] font-bold text-transparent md:text-[240px]">
                 404
               </div>
             </div>
@@ -24,7 +26,7 @@ export default function NotFoundComponent() {
                 Page Not Found
               </h1>
               <p className="mx-auto max-w-md text-lg text-gray-600">
-                Oops! The page you're looking for seems to have wandered off
+                Oops! The page you&apos;re looking for seems to have wandered off
                 into the digital wilderness.
               </p>
             </div>
@@ -34,7 +36,7 @@ export default function NotFoundComponent() {
               <div className="flex flex-col justify-center gap-4 sm:flex-row">
                 <Link
                   href="/"
-                  className="inline-flex transform items-center justify-center rounded-lg bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-3 font-medium text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:from-blue-700 hover:to-blue-800 hover:shadow-xl"
+                  className="inline-flex transform items-center justify-center rounded-xl bg-amber-500 px-6 py-3 font-medium text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-amber-600 hover:shadow-xl"
                 >
                   <svg
                     className="mr-2 h-5 w-5"
@@ -54,7 +56,7 @@ export default function NotFoundComponent() {
 
                 <button
                   onClick={() => window.history.back()}
-                  className="inline-flex transform items-center justify-center rounded-lg border-2 border-gray-200 bg-white px-6 py-3 font-medium text-gray-800 shadow-md transition-all duration-300 hover:-translate-y-0.5 hover:border-blue-500 hover:text-blue-600 hover:shadow-lg"
+                  className="inline-flex transform items-center justify-center rounded-xl border-2 border-gray-200 bg-white px-6 py-3 font-medium text-gray-800 shadow-md transition-all duration-300 hover:-translate-y-0.5 hover:border-amber-500 hover:text-amber-600 hover:shadow-lg"
                 >
                   <svg
                     className="mr-2 h-5 w-5"
@@ -79,7 +81,7 @@ export default function NotFoundComponent() {
                   Need help?{" "}
                   <Link
                     href="/contact"
-                    className="font-medium text-blue-600 underline transition-colors hover:text-blue-800 hover:no-underline"
+                    className="font-medium text-amber-600 underline transition-colors hover:text-amber-700 hover:no-underline"
                   >
                     Contact Support
                   </Link>
@@ -89,8 +91,8 @@ export default function NotFoundComponent() {
           </div>
 
           {/* Decorative elements */}
-          <div className="animate-blob absolute -top-10 -right-10 h-40 w-40 rounded-full bg-blue-100 opacity-70 mix-blend-multiply blur-xl filter"></div>
-          <div className="animate-blob animation-delay-2000 absolute -bottom-8 -left-10 h-40 w-40 rounded-full bg-purple-100 opacity-70 mix-blend-multiply blur-xl filter"></div>
+          <div className="animate-blob absolute -top-10 -right-10 h-40 w-40 rounded-full bg-amber-100 opacity-70 mix-blend-multiply blur-xl filter"></div>
+          <div className="animate-blob animation-delay-2000 absolute -bottom-8 -left-10 h-40 w-40 rounded-full bg-orange-100 opacity-70 mix-blend-multiply blur-xl filter"></div>
         </div>
       </div>
 

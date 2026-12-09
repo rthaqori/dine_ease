@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   MapPin,
   Phone,
@@ -21,6 +22,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { useUserOrders, useActiveOrders } from "@/hooks/useUserOrders";
 import { Order, OrderFilters } from "@/types/orders";
@@ -125,6 +127,14 @@ const OrderTypeIcon = ({ type }: { type: string }) => {
 const OrderCard = ({ order }: { order: Order }) => {
   const [expanded, setExpanded] = useState(false);
 
+  // eSewa / Khalti orders stay unpaid until the gateway confirms the payment,
+  // so the customer can pick up where they left off.
+  const needsOnlinePayment =
+    order.paymentStatus === "PENDING" &&
+    (order.paymentMethod === "ESEWA" || order.paymentMethod === "KHALTI") &&
+    order.status !== "CANCELLED" &&
+    order.status !== "COMPLETED";
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all duration-200 overflow-hidden">
       {/* Order Header */}
@@ -190,7 +200,7 @@ const OrderCard = ({ order }: { order: Order }) => {
                 <span className="text-gray-700">{item.menuItem.name}</span>
               </div>
               <span className="text-gray-900 font-medium">
-                Rs {item.totalPrice}
+                {formatCurrency(item.totalPrice)}
               </span>
             </div>
           ))}
@@ -228,7 +238,7 @@ const OrderCard = ({ order }: { order: Order }) => {
                       )}
                     </div>
                     <span className="text-gray-900 font-medium">
-                      Rs {item.totalPrice}
+                      {formatCurrency(item.totalPrice)}
                     </span>
                   </div>
                 ))}
@@ -245,7 +255,7 @@ const OrderCard = ({ order }: { order: Order }) => {
                       <span className="text-gray-600 capitalize">
                         {payment.paymentMethod.toLowerCase()}
                       </span>
-                      <span className="text-gray-900">Rs {payment.amount}</span>
+                      <span className="text-gray-900">{formatCurrency(payment.amount)}</span>
                     </div>
                   ))}
                 </div>
@@ -325,18 +335,27 @@ const OrderCard = ({ order }: { order: Order }) => {
             <div className="text-right">
               {order.discountAmount > 0 && (
                 <div className="text-sm text-gray-400 line-through">
-                  Rs {order.totalAmount}
+                  {formatCurrency(order.totalAmount)}
                 </div>
               )}
               <div className="text-lg font-bold text-amber-600">
-                Rs {order.finalAmount}
+                {formatCurrency(order.finalAmount)}
               </div>
             </div>
           </div>
           {order.discountAmount > 0 && (
             <div className="text-xs text-green-600 mt-1">
-              Saved Rs {order.discountAmount}
+              Saved {formatCurrency(order.discountAmount)}
             </div>
+          )}
+
+          {needsOnlinePayment && (
+            <Link href={`/payment?orderId=${order.id}`} className="block mt-3">
+              <Button className="h-12 w-full rounded-xl bg-amber-500 text-base text-white shadow-sm hover:bg-amber-600 hover:shadow-md">
+                <CreditCard className="h-5 w-5" />
+                Complete Payment
+              </Button>
+            </Link>
           )}
 
           {canCancelOrder(order.status as OrderStatus) ? (

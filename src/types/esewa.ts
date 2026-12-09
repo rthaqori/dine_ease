@@ -33,7 +33,9 @@ export interface EsewaFormData {
 export interface DecodedData {
   transaction_code: string;
   status: string;
-  total_amount: number;
+  /** eSewa may send this as a number or a formatted string such as "1,130.5". */
+  total_amount: number | string;
+  product_code?: string;
   transaction_uuid: string;
   signed_field_names: string;
   signature: string;
@@ -42,7 +44,7 @@ export interface DecodedData {
 export interface EsewaPaymentResponse {
   status: string;
   transaction_uuid: string;
-  total_amount: number;
+  total_amount: number | string;
 }
 
 export interface VerifyPaymentResponse {

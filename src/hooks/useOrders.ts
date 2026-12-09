@@ -1,7 +1,13 @@
 import { ordersApis } from "@/lib/api/orders";
+import { ApiError } from "@/lib/api/http";
+import { startOnlinePayment } from "@/lib/api/payments";
+import { cartKeys, orderKeys } from "@/lib/query-keys";
+import { OrderStatus, PaymentMethod, PaymentStatus } from "@/types/enums";
+import { OrderDetail } from "@/types/orderDetails";
 import {
   OrderFilters,
   OrderResponse,
+  OrdersResponse,
   PlaceOrderRequest,
   PlaceOrderResponse,
   UpdateOrderPaymentStatusParams,
@@ -12,38 +18,76 @@ import {
   useMutation,
   useQueryClient,
   keepPreviousData,
+  QueryClient,
 } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useKhaltiPayment } from "./useKhaltiPayment";
 
+/** The order exists, but the gateway page could not be opened. */
+class PaymentStartError extends Error {
+  constructor(
+    message: string,
+    public orderId: string,
+  ) {
+    super(message);
+    this.name = "PaymentStartError";
+  }
+}
+
+/**
+ * Places an order and, for eSewa / Khalti, sends the customer on to the
+ * payment gateway.
+ *
+ * The cart is only emptied for cash orders. For online payments the server
+ * keeps the cart until the gateway confirms the payment, so a cancelled or
+ * failed payment never costs the customer their cart.
+ */
 export const usePlaceOrder = () => {
   const queryClient = useQueryClient();
-
-  // const { mutate: initiatePayment, isPending } = useKhaltiPayment();
-  const payWithKhalti = useKhaltiPayment();
+  const router = useRouter();
 
   return useMutation<PlaceOrderResponse, Error, PlaceOrderRequest>({
-    mutationFn: ordersApis.placeOrder,
-    onSuccess: async (data) => {
-      // Show success toast
+    mutationFn: async (request) => {
+      const result = await ordersApis.placeOrder(request);
+      const order = result.order;
+
+      if (order && result.paymentInfo?.requiresPayment) {
+        try {
+          await startOnlinePayment(order.id, result.paymentInfo.paymentMethod);
+        } catch (error) {
+          throw new PaymentStartError(
+            error instanceof Error
+              ? error.message
+              : "Could not open the payment page",
+            order.id,
+          );
+        }
+      }
+
+      return result;
+    },
+
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: orderKeys.user });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+
+      if (data.paymentInfo?.requiresPayment) {
+        // The browser is on its way to the gateway; the cart stays as it is.
+        toast.info("Order created", {
+          description: "Taking you to the payment page...",
+        });
+        return;
+      }
+
+      // Cash order: the server has emptied the cart.
+      queryClient.removeQueries({ queryKey: cartKeys.summary() });
+      queryClient.setQueryData(cartKeys.all, null);
+
       toast.success(data.message || "Order placed successfully!", {
         description: `Order #${data.order?.orderNumber}`,
         duration: 5000,
       });
 
-      console.log("order placed response", data);
-
-      // Invalidate cart queries to clear cache
-      queryClient.cancelQueries({ queryKey: ["cart"] });
-      queryClient.setQueryData(["cart"], null);
-
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
-      queryClient.invalidateQueries({ queryKey: ["summary"] });
-
-      // You can handle redirection here if needed
-      console.log("Order placed successfully:", data.order?.id);
-
-      // Show next steps toast after a delay
       if (data.nextSteps && data.nextSteps.length > 0) {
         setTimeout(() => {
           toast.info("Next Steps", {
@@ -53,31 +97,30 @@ export const usePlaceOrder = () => {
         }, 1000);
       }
 
-      const orderId = data.order?.id as string;
-
-      // initiate Khalti payment
-      if (
-        data.paymentInfo?.requiresPayment &&
-        data.paymentInfo.paymentMethod === "KHALTI"
-      ) {
-        await payWithKhalti.mutateAsync(orderId);
-      }
+      router.push("/orders");
     },
+
     onError: (error) => {
-      // Show error toast
+      if (error instanceof PaymentStartError) {
+        toast.error(error.message, {
+          description:
+            "Your order was created. You can retry the payment now.",
+          duration: 6000,
+        });
+        router.push(`/payment?orderId=${error.orderId}`);
+        return;
+      }
+
       toast.error(error.message || "Failed to place order", {
         duration: 5000,
       });
-
-      // Log error for debugging
-      console.log("Order placement error:", error);
     },
   });
 };
 
 export const useOrders = (params: OrderFilters = {}) => {
   return useQuery({
-    queryKey: ["orders", params],
+    queryKey: orderKeys.list(params),
     queryFn: () => ordersApis.getOrders(params),
     placeholderData: keepPreviousData,
     staleTime: 30 * 1000,
@@ -86,111 +129,117 @@ export const useOrders = (params: OrderFilters = {}) => {
 
 export const useOrderDetail = (id: string) => {
   return useQuery({
-    queryKey: ["orderDetails", id],
+    queryKey: orderKeys.detail(id),
     queryFn: async () => {
       const res = await ordersApis.getOrdersById(id);
       return res.data;
     },
-    enabled: !!id, // Only run if id exists
+    enabled: !!id,
     retry: (failureCount, error) => {
-      // Don't retry on 404 errors
-      if (
-        error.message.includes("404") ||
-        error.message.includes("Order not found")
-      ) {
-        return false;
-      }
+      // A missing order will not appear by retrying.
+      if (error instanceof ApiError && error.status === 404) return false;
       return failureCount < 2;
     },
-    staleTime: 1000 * 60 * 5, // 5 minutes
-    gcTime: 1000 * 60 * 10, // 10 minutes
+    // Order and payment status change while a customer watches the order.
+    staleTime: 1000 * 30,
+    gcTime: 1000 * 60 * 10,
   });
 };
+
+type OrderSnapshot = {
+  previousOrder: OrderDetail | undefined;
+  previousLists: [readonly unknown[], OrdersResponse | undefined][];
+};
+
+/** The fields shared by the detail and list shapes that we patch optimistically. */
+type OrderPatch = {
+  status?: OrderStatus;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  cancellationReason?: string;
+};
+
+/** Optimistically patch one order in its detail cache and in every list. */
+async function patchOrderCaches(
+  queryClient: QueryClient,
+  id: string,
+  patch: OrderPatch,
+): Promise<OrderSnapshot> {
+  await queryClient.cancelQueries({ queryKey: orderKeys.detail(id) });
+  await queryClient.cancelQueries({ queryKey: orderKeys.all });
+
+  const previousOrder = queryClient.getQueryData<OrderDetail>(
+    orderKeys.detail(id),
+  );
+  const previousLists = queryClient.getQueriesData<OrdersResponse>({
+    queryKey: orderKeys.all,
+  });
+
+  queryClient.setQueryData<OrderDetail>(orderKeys.detail(id), (old) =>
+    old ? { ...old, ...patch } : old,
+  );
+
+  queryClient.setQueriesData<OrdersResponse>(
+    { queryKey: orderKeys.all },
+    (old) =>
+      old
+        ? {
+            ...old,
+            data: old.data.map((order) =>
+              order.id === id ? { ...order, ...patch } : order,
+            ),
+          }
+        : old,
+  );
+
+  return { previousOrder, previousLists };
+}
+
+function rollbackOrderCaches(
+  queryClient: QueryClient,
+  id: string,
+  snapshot: OrderSnapshot | undefined,
+) {
+  if (!snapshot) return;
+  if (snapshot.previousOrder) {
+    queryClient.setQueryData(orderKeys.detail(id), snapshot.previousOrder);
+  }
+  for (const [key, data] of snapshot.previousLists) {
+    queryClient.setQueryData(key, data);
+  }
+}
 
 export const useUpdateOrderStatus = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<OrderResponse, Error, UpdateOrderStatusParams>({
+  return useMutation<
+    OrderResponse,
+    Error,
+    UpdateOrderStatusParams,
+    OrderSnapshot
+  >({
     mutationFn: ordersApis.updateOrderStatus,
 
-    onMutate: async (variables) => {
-      // Cancel outgoing queries
-      await queryClient.cancelQueries({
-        queryKey: ["orderDetails", variables.id],
-      });
-      await queryClient.cancelQueries({ queryKey: ["orders"] });
+    // Only the status is patched optimistically (never the timestamps).
+    onMutate: (variables) =>
+      patchOrderCaches(queryClient, variables.id, {
+        status: variables.status,
+        ...(variables.cancellationReason && {
+          cancellationReason: variables.cancellationReason,
+        }),
+      }),
 
-      // Snapshot previous values
-      const previousOrder = queryClient.getQueryData([
-        "orderDetails",
-        variables.id,
-      ]);
-      const previousOrders = queryClient.getQueryData(["orders"]);
-
-      // Optimistically update ONLY the status (not timestamps)
-      if (previousOrder) {
-        queryClient.setQueryData(
-          ["orderDetails", variables.id],
-          (old: any) => ({
-            ...old,
-            order: {
-              ...old.order,
-              status: variables.status,
-              ...(variables.cancellationReason && {
-                cancellationReason: variables.cancellationReason,
-              }),
-            },
-          }),
-        );
-      }
-
-      // Optimistically update in orders list
-      if (previousOrders) {
-        queryClient.setQueryData(["orders"], (old: any) =>
-          Array.isArray(old)
-            ? old.map((order: any) =>
-                order.id === variables.id
-                  ? {
-                      ...order,
-                      status: variables.status,
-                    }
-                  : order,
-              )
-            : old,
-        );
-      }
-
-      return { previousOrder, previousOrders };
-    },
-
-    onError: (error, variables, context: any) => {
+    onError: (error, variables, snapshot) => {
       toast.error(error.message || "Failed to update status");
-      if (context?.previousOrder) {
-        queryClient.setQueryData(
-          ["orderDetails", variables.id],
-          context.previousOrder,
-        );
-      }
-      if (context?.previousOrders) {
-        queryClient.setQueryData(["orders"], context.previousOrders);
-      }
+      rollbackOrderCaches(queryClient, variables.id, snapshot);
     },
 
-    onSettled: (data, error, variables) => {
-      // Invalidate queries to refetch fresh data from server
-      queryClient.invalidateQueries({
-        queryKey: ["orderDetails", variables.id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["orders"] });
-      queryClient.invalidateQueries({ queryKey: ["station-orders"] });
-    },
-
-    onSuccess: (data) => {
-      // toast.success(data.message || "Status updated successfully");
-      console.log("Order status updated:", data.message);
-      queryClient.invalidateQueries({
-        queryKey: ["userOrders"],
-      });
+    onSettled: (_data, _error, variables) => {
+      // Always refetch so the server stays the source of truth.
+      queryClient.invalidateQueries({ queryKey: orderKeys.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      queryClient.invalidateQueries({ queryKey: orderKeys.station });
+      queryClient.invalidateQueries({ queryKey: orderKeys.user });
     },
   });
 };
@@ -198,78 +247,29 @@ export const useUpdateOrderStatus = () => {
 export const useUpdateOrderPaymentStatus = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<OrderResponse, Error, UpdateOrderPaymentStatusParams>({
+  return useMutation<
+    OrderResponse,
+    Error,
+    UpdateOrderPaymentStatusParams,
+    OrderSnapshot
+  >({
     mutationFn: ordersApis.updateOrderPaymentStatus,
 
-    onMutate: async (variables) => {
-      // Cancel outgoing queries
-      await queryClient.cancelQueries({
-        queryKey: ["orderDetails", variables.id],
-      });
-      await queryClient.cancelQueries({ queryKey: ["orders"] });
+    onMutate: (variables) =>
+      patchOrderCaches(queryClient, variables.id, {
+        paymentStatus: "PAID",
+        paymentMethod: variables.paymentMethod,
+      }),
 
-      // Snapshot previous values
-      const previousOrder = queryClient.getQueryData([
-        "orderDetails",
-        variables.id,
-      ]);
-      const previousOrders = queryClient.getQueryData(["orders"]);
-
-      // Optimistically update ONLY the status (not timestamps)
-      if (previousOrder) {
-        queryClient.setQueryData(
-          ["orderDetails", variables.id],
-          (old: any) => ({
-            ...old,
-            order: {
-              ...old.order,
-              status: variables.paymentMethod,
-            },
-          }),
-        );
-      }
-
-      // Optimistically update in orders list
-      if (previousOrders) {
-        queryClient.setQueryData(["orders"], (old: any) =>
-          Array.isArray(old)
-            ? old.map((order: any) =>
-                order.id === variables.id
-                  ? {
-                      ...order,
-                      status: variables.paymentMethod,
-                    }
-                  : order,
-              )
-            : old,
-        );
-      }
-
-      return { previousOrder, previousOrders };
+    onError: (error, variables, snapshot) => {
+      toast.error(error.message || "Failed to update payment status");
+      rollbackOrderCaches(queryClient, variables.id, snapshot);
     },
 
-    onError: (error, variables, context: any) => {
-      if (context?.previousOrder) {
-        queryClient.setQueryData(
-          ["orderDetails", variables.id],
-          context.previousOrder,
-        );
-      }
-      if (context?.previousOrders) {
-        queryClient.setQueryData(["orders"], context.previousOrders);
-      }
-    },
-
-    onSettled: (data, error, variables) => {
-      // Invalidate queries to refetch fresh data from server
-      queryClient.invalidateQueries({
-        queryKey: ["orderDetails", variables.id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["orders"] });
-    },
-
-    onSuccess: (data) => {
-      console.log("Order status updated:", data.message);
+    onSettled: (_data, _error, variables) => {
+      queryClient.invalidateQueries({ queryKey: orderKeys.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      queryClient.invalidateQueries({ queryKey: orderKeys.user });
     },
   });
 };

@@ -1,72 +1,40 @@
 import { OrderFilters, OrdersResponse } from "@/types/orders";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/http";
+import { orderKeys } from "@/lib/query-keys";
 
-// API function to fetch orders
-async function fetchUserOrders(
-  filters?: OrderFilters,
-): Promise<OrdersResponse> {
-  // Build query parameters
+const joinFilter = (value?: string | string[]) => {
+  if (!value) return undefined;
+  const list = Array.isArray(value) ? value : [value];
+  return list.length > 0 ? list.join(",") : undefined;
+};
+
+// API function to fetch the signed-in customer's orders
+function fetchUserOrders(filters?: OrderFilters): Promise<OrdersResponse> {
   const params = new URLSearchParams();
 
-  if (filters?.page) params.append("page", filters.page.toString());
-  if (filters?.limit) params.append("limit", filters.limit.toString());
+  const entries: [string, string | undefined][] = [
+    ["page", filters?.page?.toString()],
+    ["limit", filters?.limit?.toString()],
+    ["status", joinFilter(filters?.status)],
+    ["paymentStatus", joinFilter(filters?.paymentStatus)],
+    ["orderType", joinFilter(filters?.orderType)],
+    ["startDate", filters?.startDate],
+    ["endDate", filters?.endDate],
+    ["search", filters?.search],
+  ];
 
-  // Handle status array properly
-  if (filters?.status) {
-    const statuses = Array.isArray(filters.status)
-      ? filters.status
-      : [filters.status];
-    // Join multiple statuses with comma
-    if (statuses.length > 0) {
-      params.append("status", statuses.join(","));
-    }
+  for (const [key, value] of entries) {
+    if (value) params.append(key, value);
   }
-
-  if (filters?.paymentStatus) {
-    const paymentStatuses = Array.isArray(filters.paymentStatus)
-      ? filters.paymentStatus
-      : [filters.paymentStatus];
-    if (paymentStatuses.length > 0) {
-      params.append("paymentStatus", paymentStatuses.join(","));
-    }
-  }
-
-  if (filters?.orderType) {
-    const types = Array.isArray(filters.orderType)
-      ? filters.orderType
-      : [filters.orderType];
-    if (types.length > 0) {
-      params.append("orderType", types.join(","));
-    }
-  }
-
-  if (filters?.startDate) params.append("startDate", filters.startDate);
-  if (filters?.endDate) params.append("endDate", filters.endDate);
-  if (filters?.search) params.append("search", filters.search);
 
   const queryString = params.toString();
-  const url = `/api/orders/my-orders${queryString ? `?${queryString}` : ""}`;
 
-  // Log the request for debugging
-  console.log("Fetching orders with URL:", url);
-  console.log("Filters:", filters);
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json();
-    console.log("Error response:", errorData);
-    throw new Error(errorData.error || "Failed to fetch orders");
-  }
-
-  const data = await response.json();
-  console.log("Response data:", data);
-  return data;
+  return apiFetch<OrdersResponse>(
+    `/api/orders/my-orders${queryString ? `?${queryString}` : ""}`,
+    {},
+    "Failed to fetch orders",
+  );
 }
 
 // Hook with options for customization
@@ -78,7 +46,7 @@ export function useUserOrders(
   >,
 ) {
   return useQuery<OrdersResponse, Error>({
-    queryKey: ["userOrders", filters],
+    queryKey: [...orderKeys.user, filters],
     queryFn: () => fetchUserOrders(filters),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,

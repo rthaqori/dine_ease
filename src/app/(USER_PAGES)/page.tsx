@@ -242,7 +242,7 @@ export default function App() {
   // Main render
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-amber-50 to-white p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[#f5f1ed] to-[#e8e3dd] p-4">
         <div className="max-w-xl mx-auto">
           <ErrorState />
         </div>

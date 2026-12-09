@@ -34,3 +34,15 @@ export const formatPriceFromCents = (priceInCents: number): number => {
 export const formatPriceToCents = (price: number): number => {
   return Math.round(price * 100);
 };
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  COD: "Cash on Delivery",
+  KHALTI: "Khalti",
+  ESEWA: "eSewa",
+};
+
+/** Human readable payment method, e.g. "COD" -> "Cash on Delivery". */
+export const formatPaymentMethod = (method?: string | null): string => {
+  if (!method) return "Not selected";
+  return PAYMENT_METHOD_LABELS[method] ?? method;
+};

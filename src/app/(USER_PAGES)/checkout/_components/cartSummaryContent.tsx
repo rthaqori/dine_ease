@@ -3,7 +3,7 @@
 import { PlaceOrderButton } from "@/components/buttons/placeOrderButton";
 import { CartSummarySkeleton } from "@/components/skeletons/cartSummarySkeleton";
 import { useCartSummary } from "@/hooks/useSummary";
-import { formatCurrency } from "@/lib/formatters";
+import { formatCurrency, formatPaymentMethod } from "@/lib/formatters";
 import { PlaceOrderRequest } from "@/types/orders";
 import {
   ShoppingCart,
@@ -22,86 +22,105 @@ import {
   Coffee,
   CreditCard,
   Wallet,
+  AlertCircle,
+  Gift,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { OrderType } from "@/types/enums";
-import { Suspense, useEffect } from "react";
+import { ORDER_TYPES, PAYMENT_METHODS, PaymentMethod } from "@/types/enums";
+import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import EsewaCheckoutForm from "@/components/esewaCheckoutForm";
 
 export default function CartSummaryContent() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<CartSummarySkeleton />}>
       <CartSummaryContents />
     </Suspense>
   );
 }
 
+/** Reads and validates the checkout URL before anything else runs. */
 function CartSummaryContents() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const orderType = searchParams.get("orderType");
-  const deliveryAddressId = searchParams.get("deliveryAddressId");
-  const specialInstruction = searchParams.get("specialInstruction");
-  const isPointsApplied = searchParams.get("isPointsApplied");
 
-  if (!orderType) return <div>Error....</div>;
+  const orderType = ORDER_TYPES.find(
+    (type) => type === searchParams.get("orderType"),
+  );
+  const paymentMethod: PaymentMethod =
+    PAYMENT_METHODS.find((method) => method === searchParams.get("paymentMethod")) ??
+    "COD";
 
-  const { data, isLoading, error, refetch } = useCartSummary({
-    orderType: orderType as OrderType,
-    addressId: deliveryAddressId!,
-    specialInstruction: specialInstruction!,
-    isPointsApplied: isPointsApplied === "true" ? true : false,
+  const tableNumberParam = Number(searchParams.get("tableNumber"));
+  const tableNumber =
+    Number.isInteger(tableNumberParam) && tableNumberParam > 0
+      ? tableNumberParam
+      : undefined;
+
+  const deliveryAddressId = searchParams.get("deliveryAddressId") || undefined;
+  const specialInstruction = searchParams.get("specialInstruction") || undefined;
+  const isPointsApplied = searchParams.get("isPointsApplied") === "true";
+
+  if (!orderType) {
+    return <InvalidCheckoutState message="We couldn't tell what kind of order this is." />;
+  }
+
+  if (orderType === "DINE_IN" && !tableNumber) {
+    return <InvalidCheckoutState message="A table number is needed for dine-in orders." />;
+  }
+
+  if (orderType === "DELIVERY" && !deliveryAddressId) {
+    return <InvalidCheckoutState message="Choose a delivery address to continue." />;
+  }
+
+  return (
+    <CheckoutReview
+      orderType={orderType}
+      tableNumber={orderType === "DINE_IN" ? tableNumber : undefined}
+      paymentMethod={paymentMethod}
+      deliveryAddressId={orderType === "DELIVERY" ? deliveryAddressId : undefined}
+      specialInstruction={specialInstruction}
+      isPointsApplied={isPointsApplied}
+    />
+  );
+}
+
+interface CheckoutReviewProps {
+  orderType: (typeof ORDER_TYPES)[number];
+  tableNumber?: number;
+  paymentMethod: PaymentMethod;
+  deliveryAddressId?: string;
+  specialInstruction?: string;
+  isPointsApplied: boolean;
+}
+
+function CheckoutReview({
+  orderType,
+  tableNumber,
+  paymentMethod,
+  deliveryAddressId,
+  specialInstruction,
+  isPointsApplied,
+}: CheckoutReviewProps) {
+  const router = useRouter();
+
+  const { data, isLoading, error, refetch, isFetching } = useCartSummary({
+    orderType,
+    addressId: deliveryAddressId,
+    specialInstruction,
+    isPointsApplied,
   });
 
-  console.log("Cart Summary Data:", data);
-
-  useEffect(() => {
-    refetch();
-  }, [orderType, deliveryAddressId, specialInstruction]);
-
-  const tableNumber = searchParams.get("tableNumber")
-    ? Number(searchParams.get("tableNumber"))
-    : undefined;
-
-  const paymentMethod = searchParams.get("paymentMethod");
-
-  const orderData = {
+  // Everything the server needs to place exactly what was reviewed here.
+  const orderRequest: PlaceOrderRequest = {
     orderType,
-    tableNumber: tableNumber ?? undefined,
-    specialInstruction,
-    paymentMethod,
+    tableNumber,
     deliveryAddressId,
+    specialInstructions: specialInstruction,
+    paymentMethod,
+    isPointsApplied,
   };
-
-  function toPlaceOrderRequest(data: {
-    orderType: string | null;
-    tableNumber?: number;
-    specialInstruction: string | null;
-    paymentMethod: string | null;
-    deliveryAddressId: string | null;
-  }): PlaceOrderRequest {
-    return {
-      orderType:
-        data.orderType === "DINE_IN" ||
-        data.orderType === "TAKEAWAY" ||
-        data.orderType === "DELIVERY"
-          ? data.orderType
-          : undefined,
-      tableNumber: data.tableNumber,
-      specialInstructions: data.specialInstruction ?? undefined,
-      paymentMethod:
-        data.paymentMethod === "COD" ||
-        data.paymentMethod === "ESEWA" ||
-        data.paymentMethod === "KHALTI"
-          ? data.paymentMethod
-          : undefined,
-      deliveryAddressId: data.deliveryAddressId ?? undefined,
-    };
-  }
 
   if (isLoading) {
     return <CartSummarySkeleton />;
@@ -119,14 +138,15 @@ function CartSummaryContents() {
               Unable to Load Cart
             </h2>
             <p className="text-gray-600 mb-6">
-              We couldn't load your cart items. Please try again.
+              {error.message || "We couldn't load your cart items. Please try again."}
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-xl transition-colors"
+            <Button
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="h-12 w-full rounded-xl bg-amber-500 text-base text-white hover:bg-amber-600"
             >
-              Refresh Page
-            </button>
+              Try Again
+            </Button>
           </div>
         </div>
       </div>
@@ -145,8 +165,8 @@ function CartSummaryContents() {
     TAKEAWAY: { icon: Package, label: "Takeaway", color: "text-amber-600" },
     DELIVERY: { icon: Truck, label: "Delivery", color: "text-amber-600" },
   };
-  const OrderIcon =
-    orderTypeInfo[orderType as keyof typeof orderTypeInfo]?.icon || Coffee;
+  const OrderIcon = orderTypeInfo[orderType].icon;
+  const hasUnavailableItems = summary.unavailableItems.length > 0;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f5f1ed] to-[#e8e3dd] p-2 sm:p-4">
@@ -203,10 +223,7 @@ function CartSummaryContents() {
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 rounded-full">
                   <OrderIcon className="w-4 h-4 text-amber-600" />
                   <span className="text-sm font-medium text-amber-700 capitalize">
-                    {
-                      orderTypeInfo[orderType as keyof typeof orderTypeInfo]
-                        ?.label
-                    }
+                    {orderTypeInfo[orderType].label}
                   </span>
                   {tableNumber && (
                     <span className="text-sm text-amber-600">
@@ -328,7 +345,7 @@ function CartSummaryContents() {
                               </h3>
                               {item.category && (
                                 <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full mt-1 inline-block">
-                                  {item.category.replace("_", " ")}
+                                  {item.category.replace(/_/g, " ")}
                                 </span>
                               )}
                             </div>
@@ -409,15 +426,11 @@ function CartSummaryContents() {
                         {formatCurrency(summary.vatAmount)}
                       </span>
                     </div>
-                    {summary.discountAmount > 0 && (
-                      <div className="flex justify-between text-sm text-green-600">
-                        <span>Discount</span>
-                        <span>-{formatCurrency(summary.discountAmount)}</span>
-                      </div>
-                    )}
                     {summary.loyaltyDiscountAmount > 0 && (
                       <div className="flex justify-between text-sm text-green-600">
-                        <span>Loyalty Discount</span>
+                        <span>
+                          Loyalty Discount ({summary.loyaltyPointsUsed} pts)
+                        </span>
                         <span>
                           -{formatCurrency(summary.loyaltyDiscountAmount)}
                         </span>
@@ -447,17 +460,28 @@ function CartSummaryContents() {
                   </div>
 
                   {/* Payment Method Badge */}
-                  {paymentMethod && (
-                    <div className="bg-gray-50 rounded-xl p-3 mb-4">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="h-4 w-4 text-gray-500" />
-                        <span className="text-sm text-gray-600">
-                          Payment Method:
+                  <div className="bg-gray-50 rounded-xl p-3 mb-4">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="h-4 w-4 text-gray-500" />
+                      <span className="text-sm text-gray-600">
+                        Payment Method:
+                      </span>
+                      <span className="text-sm font-medium text-gray-900">
+                        {formatPaymentMethod(paymentMethod)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Loyalty points this order will earn */}
+                  {summary.pointsEarned > 0 && (
+                    <div className="flex items-center gap-2 rounded-xl bg-amber-50/80 p-3 mb-4">
+                      <Gift className="h-4 w-4 text-amber-600" />
+                      <span className="text-sm text-amber-800">
+                        You&apos;ll earn{" "}
+                        <span className="font-semibold">
+                          {summary.pointsEarned} loyalty points
                         </span>
-                        <span className="text-sm font-medium text-gray-900 capitalize">
-                          {paymentMethod.toLowerCase()}
-                        </span>
-                      </div>
+                      </span>
                     </div>
                   )}
 
@@ -471,22 +495,25 @@ function CartSummaryContents() {
 
                   {/* Action Buttons */}
                   <div className="space-y-3">
-                    {orderData.paymentMethod === "ESEWA" ? (
-                      <EsewaCheckoutForm
-                        orderData={orderData as PlaceOrderRequest}
-                        totalPrice={summary.totalAmount}
-                      />
-                    ) : (
-                      <PlaceOrderButton
-                        orderData={toPlaceOrderRequest(orderData)}
-                      />
+                    {hasUnavailableItems && (
+                      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                        <AlertCircle className="h-4 w-4 flex-shrink-0 text-amber-600 mt-0.5" />
+                        <p className="text-xs text-amber-800">
+                          Remove the unavailable items from your cart to place
+                          this order.
+                        </p>
+                      </div>
                     )}
-                    <Link href="/cart">
+                    <PlaceOrderButton
+                      orderData={orderRequest}
+                      disabled={hasUnavailableItems}
+                    />
+                    <Link href="/cart" className="block">
                       <Button
                         variant="outline"
-                        className="w-full border-gray-200 text-gray-700 hover:bg-gray-50 h-12 rounded-xl"
+                        className="h-12 w-full rounded-xl border-gray-200 text-gray-700 hover:bg-gray-50"
                       >
-                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        <ArrowLeft className="h-4 w-4" />
                         Back to Cart
                       </Button>
                     </Link>
@@ -571,20 +598,44 @@ function EmptyCartState() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link href="/">
-                <Button className="bg-amber-500 hover:bg-amber-600 text-white px-6">
+                <Button className="h-12 rounded-xl bg-amber-500 px-6 text-white hover:bg-amber-600">
                   Browse Menu
                 </Button>
               </Link>
-              <Link href="/">
+              <Link href="/cart">
                 <Button
                   variant="outline"
-                  className="border-gray-300 text-gray-700"
+                  className="h-12 rounded-xl border-gray-200 px-6 text-gray-700 hover:bg-gray-50"
                 >
-                  Back to Home
+                  Back to Cart
                 </Button>
               </Link>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Shown when the checkout link is missing details (e.g. opened directly)
+function InvalidCheckoutState({ message }: { message: string }) {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[#f5f1ed] to-[#e8e3dd] p-2 sm:p-4">
+      <div className="max-w-2xl mx-auto">
+        <div className="bg-white rounded-2xl shadow-xl overflow-hidden p-8 text-center">
+          <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
+            <AlertCircle className="h-10 w-10 text-amber-500" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">
+            Checkout details missing
+          </h2>
+          <p className="text-gray-600 mb-6">{message}</p>
+          <Link href="/cart" className="block">
+            <Button className="h-12 w-full rounded-xl bg-amber-500 text-base text-white hover:bg-amber-600">
+              Back to Cart
+            </Button>
+          </Link>
         </div>
       </div>
     </div>

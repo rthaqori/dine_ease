@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import db from "@/lib/db";
 import { z } from "zod";
+import { getUser } from "@/data/user";
 
 // Validation schema
 const lookupSchema = z.object({
@@ -13,6 +14,14 @@ export async function POST(req: Request) {
   const startTime = Date.now();
 
   try {
+    const session = await getUser();
+    if (!session?.id) {
+      return NextResponse.json(
+        { success: false, error_key: "unauthorized", detail: "Please log in" },
+        { status: 401 },
+      );
+    }
+
     // 1. Parse and validate request body
     const body = await req.json();
     console.log("📦 Lookup request:", body);

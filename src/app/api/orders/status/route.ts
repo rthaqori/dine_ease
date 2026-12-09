@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { NotificationType } from "@/generated/enums";
+import { restoreRedeemedPoints } from "@/lib/payments";
 import {
   sendOrderCancelledEmail,
   sendOrderCompletedEmail,
@@ -250,6 +251,27 @@ export async function PATCH(request: NextRequest) {
               console.log("Error in points reversal:", error);
               throw error;
             }
+          }
+        }
+
+        // Cancelling an order that was never paid for: close its open payment
+        // attempts and give back any loyalty points redeemed at checkout.
+        if (
+          status === "CANCELLED" &&
+          existingOrder.status !== "COMPLETED" &&
+          existingOrder.paymentStatus !== "PAID"
+        ) {
+          await tx.payment.updateMany({
+            where: { orderId: id, status: "PENDING" },
+            data: { status: "FAILED" },
+          });
+          const restored = await restoreRedeemedPoints(
+            tx,
+            id,
+            existingOrder.userId,
+          );
+          if (restored > 0) {
+            console.log(`Restored ${restored} redeemed points`);
           }
         }
 

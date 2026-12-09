@@ -5,7 +5,9 @@ export interface PlaceOrderRequest {
   tableNumber?: number;
   deliveryAddressId?: string;
   specialInstructions?: string;
-  paymentMethod?: "COD" | "ESEWA" | "KHALTI";
+  paymentMethod?: PaymentMethod;
+  /** Redeem loyalty points against this order. */
+  isPointsApplied?: boolean;
 }
 
 export interface OrderItemSummary {
@@ -37,7 +39,7 @@ export interface PlaceOrderResponse {
   error?: string;
 }
 
-interface PaymentInfo {
+export interface PaymentInfo {
   requiresPayment: boolean;
   paymentMethod: PaymentMethod;
   amount: number;

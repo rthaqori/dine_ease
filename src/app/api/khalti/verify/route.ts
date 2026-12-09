@@ -1,257 +1,63 @@
 import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
+import { settleKhaltiPayment } from "@/lib/khalti";
 
+/**
+ * Khalti sends the customer's browser back here after the payment page.
+ * We never trust the query string: the payment is confirmed with Khalti's
+ * lookup API and only then applied to the order (see settleKhaltiPayment).
+ */
 export async function GET(req: NextRequest) {
-  console.log("🔄 Khalti callback received");
-  const startTime = Date.now();
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
+  const redirectTo = (path: string, params: Record<string, string | undefined>) => {
+    const url = new URL(path, baseUrl);
+    for (const [key, value] of Object.entries(params)) {
+      if (value) url.searchParams.set(key, value);
+    }
+    return NextResponse.redirect(url);
+  };
+
+  const pidx = req.nextUrl.searchParams.get("pidx");
+  const orderIdParam = req.nextUrl.searchParams.get("orderId");
+
+  if (!pidx) {
+    return redirectTo("/payment/failed", {
+      orderId: orderIdParam ?? undefined,
+      reason: "invalid_callback",
+    });
+  }
 
   try {
-    // 1. Get callback parameters from URL
-    const searchParams = req.nextUrl.searchParams;
-    const callbackData = {
-      pidx: searchParams.get("pidx"),
-      status: searchParams.get("status"),
-      transaction_id: searchParams.get("transaction_id"),
-      tidx: searchParams.get("tidx"),
-      amount: searchParams.get("amount"),
-      mobile: searchParams.get("mobile"),
-      purchase_order_id: searchParams.get("purchase_order_id"),
-      purchase_order_name: searchParams.get("purchase_order_name"),
-      total_amount: searchParams.get("total_amount"),
-    };
+    const result = await settleKhaltiPayment(pidx, orderIdParam);
 
-    console.log("📦 Callback data:", callbackData);
-
-    // 2. Validate required parameters
-    if (!callbackData.pidx) {
-      console.log("❌ Missing pidx in callback");
-      return NextResponse.redirect(
-        new URL(
-          "/payment/failed?reason=invalid_callback",
-          process.env.NEXT_PUBLIC_APP_URL,
-        ),
-      );
-    }
-
-    if (!callbackData.purchase_order_id) {
-      console.log("❌ Missing purchase_order_id in callback");
-      return NextResponse.redirect(
-        new URL(
-          "/payment/failed?reason=missing_order_id",
-          process.env.NEXT_PUBLIC_APP_URL,
-        ),
-      );
-    }
-
-    // 3. Get secret key for lookup
-    const secretKey = process.env.KHALTI_SECRET_KEY;
-    if (!secretKey) {
-      console.log("❌ KHALTI_SECRET_KEY not configured");
-      return NextResponse.redirect(
-        new URL(
-          "/payment/failed?reason=configuration_error",
-          process.env.NEXT_PUBLIC_APP_URL,
-        ),
-      );
-    }
-
-    // 4. Verify with lookup API (as per docs - this is CRITICAL)
-    const isProduction = process.env.NODE_ENV === "production";
-    const khaltiApiUrl = isProduction
-      ? "https://khalti.com/api/v2/epayment/lookup/"
-      : "https://dev.khalti.com/api/v2/epayment/lookup/";
-
-    const lookupResponse = await fetch(khaltiApiUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Key ${secretKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ pidx: callbackData.pidx }),
-    });
-
-    const lookupData = await lookupResponse.json();
-    console.log("📥 Lookup verification result:", lookupData);
-
-    if (!lookupResponse.ok) {
-      console.log("❌ Lookup verification failed:", lookupData);
-      return NextResponse.redirect(
-        new URL(
-          `/payment/failed?orderId=${callbackData.purchase_order_id}&reason=verification_failed`,
-          process.env.NEXT_PUBLIC_APP_URL,
-        ),
-      );
-    }
-
-    // 5. Process based on verified status
-    const orderId = callbackData.purchase_order_id;
-
-    switch (lookupData.status) {
-      case "Completed":
-        console.log(" Payment completed and verified");
-
-        // Update payment in database
-        await db.$transaction(async (tx) => {
-          // Update payment record
-          await tx.payment.updateMany({
-            where: {
-              orderId,
-              transactionId: callbackData.pidx,
-            },
-            data: {
-              status: "PAID",
-              paidAt: new Date(),
-              gatewayResponse: lookupData,
-            },
-          });
-
-          // Update order payment status
-          await tx.order.update({
-            where: { id: orderId },
-            data: {
-              paymentStatus: "PAID",
-              status: "CONFIRMED", // Move order to confirmed
-            },
-          });
-
-          // Create notification
-          await tx.notification.create({
-            data: {
-              userId:
-                (await tx.order.findUnique({ where: { id: orderId } }))
-                  ?.userId || "",
-              orderId,
-              type: "ORDER_PREPARING",
-              title: "Payment Successful",
-              message: `Payment of NPR ${(lookupData.total_amount / 100).toFixed(2)} received. Your order is confirmed.`,
-            },
-          });
+    switch (result.outcome) {
+      case "paid":
+        return redirectTo("/payment/success", {
+          orderId: result.orderId,
+          transactionId: result.transactionId,
+          amount: String(result.amount ?? ""),
+          pidx,
         });
 
-        // Redirect to success page
-        return NextResponse.redirect(
-          new URL(
-            `/payment/success?` +
-              `orderId=${orderId}&` +
-              `transactionId=${lookupData.transaction_id}&` +
-              `amount=${lookupData.total_amount / 100}&` +
-              `pidx=${callbackData.pidx}`,
-            process.env.NEXT_PUBLIC_APP_URL,
-          ),
-        );
-
-      case "User canceled":
-      case "Cancelled":
-        console.log("🚫 Payment cancelled by user");
-
-        // Before updating payment, ensure it exists
-        const paymentExists = await db.payment.findFirst({
-          where: {
-            orderId,
-            transactionId: callbackData.pidx,
-          },
+      case "pending":
+        return redirectTo("/payment/pending", {
+          orderId: result.orderId,
+          pidx,
         });
-
-        if (!paymentExists) {
-          // Create payment record if it doesn't exist (for callback-first flow)
-          await db.payment.create({
-            data: {
-              orderId,
-              transactionId: callbackData.pidx,
-              amount: lookupData.total_amount / 100,
-              paymentMethod: "KHALTI",
-              status: lookupData.status === "Completed" ? "PAID" : "PENDING",
-              gatewayResponse: lookupData,
-              paidAt: lookupData.status === "Completed" ? new Date() : null,
-            },
-          });
-        }
-
-        // Update payment as failed
-        await db.payment.updateMany({
-          where: {
-            orderId,
-            transactionId: callbackData.pidx,
-          },
-          data: {
-            status: "FAILED",
-            gatewayResponse: lookupData,
-          },
-        });
-
-        return NextResponse.redirect(
-          new URL(
-            `/payment/failed?orderId=${orderId}&reason=cancelled`,
-            process.env.NEXT_PUBLIC_APP_URL,
-          ),
-        );
-
-      case "Pending":
-        console.log("⏳ Payment still pending");
-
-        // Update payment status to pending if needed
-        await db.payment.updateMany({
-          where: {
-            orderId,
-            transactionId: callbackData.pidx,
-          },
-          data: {
-            status: "PENDING",
-            gatewayResponse: lookupData,
-          },
-        });
-
-        return NextResponse.redirect(
-          new URL(
-            `/payment/pending?orderId=${orderId}`,
-            process.env.NEXT_PUBLIC_APP_URL,
-          ),
-        );
-
-      case "Expired":
-        console.log("⌛ Payment expired");
-
-        await db.payment.updateMany({
-          where: {
-            orderId,
-            transactionId: callbackData.pidx,
-          },
-          data: {
-            status: "FAILED",
-            gatewayResponse: lookupData,
-          },
-        });
-
-        return NextResponse.redirect(
-          new URL(
-            `/payment/failed?orderId=${orderId}&reason=expired`,
-            process.env.NEXT_PUBLIC_APP_URL,
-          ),
-        );
 
       default:
-        console.log("⚠️ Unknown payment status:", lookupData.status);
-        return NextResponse.redirect(
-          new URL(
-            `/payment/failed?orderId=${orderId}&status=${lookupData.status}`,
-            process.env.NEXT_PUBLIC_APP_URL,
-          ),
-        );
+        return redirectTo("/payment/failed", {
+          orderId: result.orderId ?? orderIdParam ?? undefined,
+          pidx,
+          reason: result.reason,
+        });
     }
   } catch (error) {
-    console.log("💥 Callback error:", error);
-
-    // Log error to your error tracking service
-    // if (process.env.SENTRY_DSN) { ... }
-
-    return NextResponse.redirect(
-      new URL(
-        "/payment/failed?reason=server_error",
-        process.env.NEXT_PUBLIC_APP_URL,
-      ),
-    );
-  } finally {
-    const duration = Date.now() - startTime;
-    console.log(` Callback processed in ${duration}ms`);
+    console.error("Khalti callback error:", error);
+    // We could not confirm the state with Khalti. Send the customer to the
+    // pending page, which keeps checking, instead of claiming a failure.
+    return redirectTo("/payment/pending", {
+      orderId: orderIdParam ?? undefined,
+      pidx,
+    });
   }
 }

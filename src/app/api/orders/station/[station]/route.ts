@@ -36,6 +36,12 @@ export async function GET(
             status: {
               notIn: ["SERVED", "COMPLETED", "CANCELLED"],
             },
+            // Orders paid online only reach the kitchen once the payment has
+            // gone through. Cash and staff-placed orders are unaffected.
+            NOT: {
+              paymentMethod: { in: ["ESEWA", "KHALTI"] },
+              paymentStatus: { not: "PAID" },
+            },
           },
         },
       },

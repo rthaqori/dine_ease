@@ -1,166 +1,250 @@
 import db from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { z } from "zod";
 import { getUser } from "@/data/user";
-import { CartItem } from "@/types/cart";
 import { sendOrderConfirmationEmail } from "@/lib/email-service";
+import {
+  calculateLoyaltyDiscount,
+  calculateOrderTotals,
+} from "@/lib/pricing";
+import {
+  REDEMPTION_DESCRIPTION_PREFIX,
+  restoreRedeemedPoints,
+} from "@/lib/payments";
+import { reconcileOrderPayment } from "@/lib/reconcile";
+import { ORDER_TYPES, PAYMENT_METHODS } from "@/types/enums";
 
-interface PlaceOrderRequest {
-  orderType?: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
-  tableNumber?: number;
-  deliveryAddressId?: string;
-  specialInstruction: string;
-  paymentMethod?: "COD" | "ESEWA" | "KHALTI";
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((value) => value || undefined);
+
+const placeOrderSchema = z.object({
+  orderType: z.enum(ORDER_TYPES).default("DINE_IN"),
+  tableNumber: z.number().int().positive().optional(),
+  deliveryAddressId: optionalText(100),
+  specialInstructions: optionalText(500),
+  // Accepted for backwards compatibility with older clients.
+  specialInstruction: optionalText(500),
+  paymentMethod: z.enum(PAYMENT_METHODS).default("COD"),
+  isPointsApplied: z.boolean().default(false),
+});
+
+/** Thrown inside the transaction to abort it with a client-facing error. */
+class OrderError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public extra: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+const fail = (
+  message: string,
+  status: number,
+  extra: Record<string, unknown> = {},
+) =>
+  NextResponse.json(
+    { success: false, message, order: null, ...extra },
+    { status },
+  );
+
+/**
+ * Orders paid online stay PENDING/unpaid until the gateway confirms the
+ * payment. If the customer abandoned one of them and starts a new checkout,
+ * first check whether the old payment actually went through (so we never
+ * cancel a paid order), then cancel what is left and give back any loyalty
+ * points it had redeemed.
+ */
+async function supersedeAbandonedOnlineOrders(userId: string) {
+  const stale = await db.order.findMany({
+    where: {
+      userId,
+      status: "PENDING",
+      paymentStatus: "PENDING",
+      paymentMethod: { in: ["ESEWA", "KHALTI"] },
+    },
+    select: { id: true },
+  });
+
+  for (const { id } of stale) {
+    try {
+      const result = await reconcileOrderPayment(id);
+      if (result.outcome === "paid") continue; // really paid - leave it alone
+    } catch (error) {
+      // We could not confirm the payment state with the gateway, so do not
+      // risk cancelling an order that may have been paid.
+      console.error(`Could not reconcile order ${id}:`, error);
+      continue;
+    }
+
+    await db.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        select: { status: true, paymentStatus: true, userId: true },
+      });
+
+      // Re-check inside the transaction: a callback may have just paid it.
+      if (!order || order.status !== "PENDING" || order.paymentStatus !== "PENDING") {
+        return;
+      }
+
+      await tx.order.update({
+        where: { id },
+        data: {
+          status: "CANCELLED",
+          cancelledAt: new Date(),
+          cancellationReason: "Payment was not completed",
+        },
+      });
+      await tx.payment.updateMany({
+        where: { orderId: id, status: "PENDING" },
+        data: { status: "FAILED" },
+      });
+      await restoreRedeemedPoints(tx, id, order.userId);
+    });
+  }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Get user/session
-    const user = await getUser();
-    const cookieStore = await cookies();
-    const sessionId = cookieStore.get("cart_session_id")?.value;
+    // 1. Only signed-in customers can place orders
+    const session = await getUser();
 
-    if (!user && !sessionId) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Authentication required to place an order",
-          order: null,
-        },
-        { status: 401 },
-      );
+    if (!session?.id) {
+      return fail("Please log in to place an order", 401);
     }
 
-    const currentUser = await db.user.findUnique({ where: { id: user?.id } });
+    const currentUser = await db.user.findUnique({
+      where: { id: session.id },
+      select: { id: true, email: true, name: true },
+    });
 
-    if (!currentUser && user?.id) {
-      return NextResponse.json(
-        { success: false, message: "User not found" },
-        { status: 401 },
-      );
+    if (!currentUser) {
+      return fail("User not found", 401);
     }
 
-    // 2. Parse request body
-    const body: PlaceOrderRequest = await request.json();
+    // 2. Validate request body
+    const rawBody = await request.json().catch(() => null);
+    const parsed = placeOrderSchema.safeParse(rawBody ?? {});
 
-    // Basic validation based on order type
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message || "Invalid request", 400);
+    }
+
+    const body = parsed.data;
+    const specialInstructions =
+      body.specialInstructions ?? body.specialInstruction;
+    const isOnlinePayment = body.paymentMethod !== "COD";
+
     if (body.orderType === "DINE_IN" && !body.tableNumber) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Table number is required for dine-in orders",
-          order: null,
-        },
-        { status: 400 },
-      );
+      return fail("Table number is required for dine-in orders", 400);
     }
 
     if (body.orderType === "DELIVERY" && !body.deliveryAddressId) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Delivery address is required for delivery orders",
-          order: null,
-        },
-        { status: 400 },
-      );
+      return fail("Delivery address is required for delivery orders", 400);
     }
 
-    // 3. Get cart with items
-    let cart;
+    if (body.orderType === "DINE_IN") {
+      const table = await db.table.findUnique({
+        where: { tableNumber: body.tableNumber! },
+        select: { id: true },
+      });
+      if (!table) {
+        return fail("Selected table does not exist", 400);
+      }
+    }
 
-    if (user?.id) {
-      cart = await db.cart.findUnique({
-        where: { userId: user.id },
-        include: {
-          items: {
-            include: {
-              menuItem: true,
-            },
+    if (body.orderType === "DELIVERY") {
+      const address = await db.address.findFirst({
+        where: {
+          id: body.deliveryAddressId!,
+          userId: currentUser.id,
+          isArchived: false,
+        },
+        select: { id: true },
+      });
+      if (!address) {
+        return fail("Delivery address not found", 404);
+      }
+    }
+
+    // 3. Settle or cancel any abandoned online-payment orders first
+    await supersedeAbandonedOnlineOrders(currentUser.id);
+
+    // 4. Create the order atomically
+    const order = await db.$transaction(
+      async (tx) => {
+        const cart = await tx.cart.findUnique({
+          where: { userId: currentUser.id },
+          include: { items: { include: { menuItem: true } } },
+        });
+
+        if (!cart || cart.items.length === 0) {
+          throw new OrderError("Your cart is empty", 400);
+        }
+
+        const unavailableItems = cart.items
+          .filter((item) => !item.menuItem.isAvailable)
+          .map((item) => item.menuItem.name);
+
+        if (unavailableItems.length > 0) {
+          throw new OrderError("Some items are no longer available", 400, {
+            unavailableItems,
+          });
+        }
+
+        const subtotal = cart.items.reduce(
+          (sum, item) => sum + item.quantity * item.menuItem.price,
+          0,
+        );
+
+        // Loyalty points: calculated on the server from the real balance so
+        // the amount charged always matches what the checkout summary showed.
+        const dbUser = await tx.user.findUnique({
+          where: { id: currentUser.id },
+          select: { loyalityPoints: true },
+        });
+
+        const loyalty = calculateLoyaltyDiscount({
+          subtotal,
+          availablePoints: dbUser?.loyalityPoints ?? 0,
+          apply: body.isPointsApplied,
+        });
+
+        const totals = calculateOrderTotals({
+          subtotal,
+          loyaltyDiscountAmount: loyalty.discountAmount,
+        });
+
+        const newOrder = await tx.order.create({
+          data: {
+            userId: currentUser.id,
+            orderType: body.orderType,
+            tableNumber:
+              body.orderType === "DINE_IN" ? body.tableNumber : undefined,
+            deliveryAddressId:
+              body.orderType === "DELIVERY"
+                ? body.deliveryAddressId
+                : undefined,
+            specialInstructions,
+            status: "PENDING",
+            paymentStatus: "PENDING",
+            paymentMethod: body.paymentMethod,
+            totalAmount: totals.subtotal,
+            taxAmount: totals.vatAmount,
+            discountAmount: totals.loyaltyDiscountAmount,
+            finalAmount: totals.totalAmount,
+            estimatedReadyTime: new Date(Date.now() + 30 * 60 * 1000),
           },
-        },
-      });
-    } else if (sessionId) {
-      cart = await db.cart.findUnique({
-        where: { sessionId },
-        include: {
-          items: {
-            include: {
-              menuItem: true,
-            },
-          },
-        },
-      });
-    }
+        });
 
-    // 4. Check cart exists and has items
-    if (!cart || cart.items.length === 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Your cart is empty",
-          order: null,
-        },
-        { status: 400 },
-      );
-    }
-
-    // 5. Validate item availability
-    const unavailableItems = cart.items
-      .filter((item) => !item.menuItem.isAvailable)
-      .map((item) => item.menuItem.name);
-
-    if (unavailableItems.length > 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Some items are no longer available",
-          unavailableItems,
-          order: null,
-        },
-        { status: 400 },
-      );
-    }
-
-    // 6. Calculate totals
-    const subtotal = cart.items.reduce(
-      (sum, item) => sum + item.quantity * item.menuItem.price,
-      0,
-    );
-
-    // Fixed tax rate (adjust as needed)
-    const TAX_RATE = 0.13;
-    const taxAmount = subtotal * TAX_RATE;
-    const discountAmount = 0; // You can add discount logic later
-    const finalAmount = subtotal + taxAmount - discountAmount;
-
-    // 7. Determine user ID (use 'guest' for non-authenticated)
-    const userId = user?.id || "guest";
-
-    // 8. Create order in transaction
-    const order = await db.$transaction(async (tx) => {
-      // Create the order
-      const newOrder = await tx.order.create({
-        data: {
-          userId,
-          orderType: body.orderType || "DINE_IN",
-          tableNumber: body.tableNumber,
-          deliveryAddressId: body.deliveryAddressId,
-          specialInstructions: body.specialInstruction,
-          status: "PENDING",
-          paymentStatus: "PENDING",
-          paymentMethod: body.paymentMethod,
-          totalAmount: subtotal,
-          taxAmount,
-          discountAmount,
-          finalAmount,
-          estimatedReadyTime: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes from now
-        },
-      });
-
-      // Create order items
-      const orderItems = await Promise.all(
-        cart.items.map(async (cartItem: CartItem) => {
+        for (const cartItem of cart.items) {
           const orderItem = await tx.orderItem.create({
             data: {
               orderId: newOrder.id,
@@ -171,159 +255,153 @@ export async function POST(request: NextRequest) {
             },
           });
 
-          // Create station assignments for each menu item
           await tx.orderStationAssignment.create({
             data: {
               orderItemId: orderItem.id,
-              station: cartItem.menuItem.preparationStation!,
+              station: cartItem.menuItem.preparationStation,
               status: "PENDING",
             },
           });
+        }
 
-          return orderItem;
-        }),
-      );
+        if (loyalty.pointsUsed > 0) {
+          await tx.user.update({
+            where: { id: currentUser.id },
+            data: { loyalityPoints: { decrement: loyalty.pointsUsed } },
+          });
+          await tx.loyaltyTransaction.create({
+            data: {
+              userId: currentUser.id,
+              points: loyalty.pointsUsed,
+              type: "REDEEMED",
+              orderId: newOrder.id,
+              description: `${REDEMPTION_DESCRIPTION_PREFIX} ${loyalty.pointsUsed} points for Rs. ${loyalty.discountAmount} off order #${newOrder.orderNumber}`,
+            },
+          });
+        }
 
-      // Clear cart items
-      await tx.cartItem.deleteMany({
-        where: { cartId: cart.id },
-      });
+        // Cash on delivery is final the moment it is placed, so the cart is
+        // emptied here. Online payments keep the cart until the gateway
+        // confirms the payment (see markOrderPaid), so a cancelled or failed
+        // payment never costs the customer their cart.
+        if (!isOnlinePayment) {
+          const removed = await tx.cartItem.deleteMany({
+            where: {
+              cartId: cart.id,
+              id: { in: cart.items.map((item) => item.id) },
+            },
+          });
 
-      // If guest cart, delete the cart
-      if (cart.sessionId) {
-        await tx.cart.delete({
-          where: { id: cart.id },
-        });
-      }
+          // Another request already consumed this cart (e.g. double submit).
+          if (removed.count !== cart.items.length) {
+            throw new OrderError("Your cart has already been ordered", 409);
+          }
 
-      // Create notification for user only (if logged in)
-      if (user?.id) {
-        await tx.notification.create({
-          data: {
-            userId: user.id,
-            type: "ORDER_PLACED",
-            title: "Order Placed Successfully! 🎉",
-            message: `Your order #${newOrder.orderNumber} has been placed successfully. You will be notified when your order is ready.`,
-            orderId: newOrder.id,
-            isRead: false,
-          },
-        });
-        console.log("Notification created for user:", user.id);
-      }
+          await tx.notification.create({
+            data: {
+              userId: currentUser.id,
+              type: "ORDER_PLACED",
+              title: "Order Placed Successfully! 🎉",
+              message: `Your order #${newOrder.orderNumber} has been placed successfully. You will be notified when your order is ready.`,
+              orderId: newOrder.id,
+              isRead: false,
+            },
+          });
+        }
 
-      return {
-        ...newOrder,
-        items: orderItems,
-      };
-    });
-
-    // 9. If payment method is not CASH, create payment record
-    if (body.paymentMethod && body.paymentMethod !== "COD") {
-      await db.payment.create({
-        data: {
-          orderId: order.id,
-          amount: order.finalAmount,
-          paymentMethod: body.paymentMethod,
-          status: "PENDING",
-        },
-      });
-    }
-
-    // 10. Send confirmation email to customer (if logged in)
-    if (currentUser?.email && user?.id) {
-      try {
-        const orderItemsForEmail = cart.items.map((item) => ({
-          name: item.menuItem.name,
-          quantity: item.quantity,
-          price: item.menuItem.price,
-        }));
-
-        await sendOrderConfirmationEmail(
-          currentUser.email,
-          currentUser.name || "Valued Customer",
-          order.orderNumber,
-          orderItemsForEmail,
-          order.finalAmount,
-          order.orderType,
-          order.estimatedReadyTime || undefined,
-        );
-        console.log("Order confirmation email sent to:", currentUser.email);
-      } catch (emailError) {
-        console.log("Failed to send order confirmation email:", emailError);
-        // Don't fail the order if email fails
-      }
-    }
-
-    // 11. Return success response
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Order placed successfully!",
-        order: {
-          id: order.id,
-          orderNumber: order.orderNumber,
-          status: order.status,
-          paymentStatus: order.paymentStatus,
-          orderType: order.orderType,
-          tableNumber: order.tableNumber,
-          finalAmount: order.finalAmount,
-          estimatedReadyTime: order.estimatedReadyTime,
-          itemCount: cart.items.length,
+        return {
+          ...newOrder,
           items: cart.items.map((item) => ({
             name: item.menuItem.name,
             quantity: item.quantity,
             price: item.menuItem.price,
             total: item.quantity * item.menuItem.price,
           })),
+        };
+      },
+      { timeout: 15000, maxWait: 10000 },
+    );
+
+    // 5. Cash orders are confirmed immediately; online orders get their
+    //    confirmation email once the payment succeeds.
+    if (!isOnlinePayment && currentUser.email) {
+      try {
+        await sendOrderConfirmationEmail(
+          currentUser.email,
+          currentUser.name || "Valued Customer",
+          order.orderNumber,
+          order.items.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+          })),
+          order.finalAmount,
+          order.orderType,
+          order.estimatedReadyTime || undefined,
+        );
+      } catch (emailError) {
+        // Don't fail the order if the email fails
+        console.error("Failed to send order confirmation email:", emailError);
+      }
+    }
+
+    // 6. Respond
+    return NextResponse.json(
+      {
+        success: true,
+        message: isOnlinePayment
+          ? "Order created. Complete the payment to confirm it."
+          : "Order placed successfully!",
+        order: {
+          id: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+          paymentStatus: order.paymentStatus,
+          orderType: order.orderType,
+          tableNumber: order.tableNumber ?? undefined,
+          finalAmount: order.finalAmount,
+          estimatedReadyTime: order.estimatedReadyTime,
+          itemCount: order.items.length,
+          items: order.items,
           createdAt: order.createdAt,
         },
         paymentInfo: {
-          requiresPayment: body.paymentMethod && body.paymentMethod !== "COD",
+          requiresPayment: isOnlinePayment,
           paymentMethod: body.paymentMethod,
-          amount: finalAmount,
-          // Add this if you want to initiate payment immediately
-          initiatePayment: body.paymentMethod !== "COD",
+          amount: order.finalAmount,
+          initiatePayment: isOnlinePayment,
         },
-        nextSteps: getNextSteps(order.orderType, order.paymentMethod!),
+        nextSteps: getNextSteps(order.orderType, body.paymentMethod),
       },
       { status: 201 },
     );
-  } catch (error: any) {
-    console.log("Order placement error:", error);
-
-    // Handle specific errors
-    if (error.code === "P2002") {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Duplicate order detected. Please try again.",
-          order: null,
-        },
-        { status: 409 },
-      );
+  } catch (error) {
+    if (error instanceof OrderError) {
+      return fail(error.message, error.status, error.extra);
     }
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Failed to place order. Please try again.",
-        order: null,
-        error:
-          process.env.NODE_ENV === "development" ? error.message : undefined,
-      },
-      { status: 500 },
-    );
+    console.error("Order placement error:", error);
+
+    if ((error as { code?: string })?.code === "P2002") {
+      return fail("Duplicate order detected. Please try again.", 409);
+    }
+
+    return fail("Failed to place order. Please try again.", 500, {
+      error:
+        process.env.NODE_ENV === "development"
+          ? (error as Error)?.message
+          : undefined,
+    });
   }
 }
 
-// Helper function for next steps
-function getNextSteps(orderType: string, paymentMethod?: string) {
+function getNextSteps(orderType: string, paymentMethod: string) {
   const steps: string[] = [];
 
-  if (!paymentMethod || paymentMethod === "COD") {
+  if (paymentMethod === "COD") {
     steps.push("Payment will be collected upon pickup/delivery");
   } else {
-    steps.push("Payment will be processed shortly");
+    steps.push("Complete the payment to confirm your order");
   }
 
   switch (orderType) {
